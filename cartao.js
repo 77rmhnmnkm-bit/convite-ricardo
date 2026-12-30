@@ -16,7 +16,7 @@ const suave = t => t * t * (3 - 2 * t);
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
 } catch (e) {
   document.body.classList.add('sem3d');
   throw e;
@@ -114,7 +114,7 @@ async function carrega(n) {
 }
 
 /* ---------- material: papel com fibra + metal em relevo ---------- */
-const livre = { value: 0 };                  // o envelope em descanso não recebe a sombra do cartão
+const livre = { value: 0 };                  // o envelope em descanso troca a sombra dura do cartão pela suave (halo)
 function papel(nome, { foil = null, rFoil = 0.2, rPapel = 0.86, fibra = 0.3, cor = null, brilho = 1, relevo = nome + '-relevo', rep = [7, 4.95], ...resto } = {}) {
   const m = new THREE.MeshStandardMaterial({ map: T[nome], ...resto });
   m.onBeforeCompile = s => {
@@ -712,7 +712,17 @@ function mede() {
 addEventListener('resize', mede);
 
 /* ---------- movimento ---------- */
-const descansoP = new THREE.Vector3(-3, -56, -8), descansoQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, -0.12, 0.16));
+// sombra suave do cartão sobre o envelope: o estêncil garante que ela só caia no papel do envelope, nunca na paisagem nem no cartão
+const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false, toneMapped: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, uniforms: { tam: { value: new THREE.Vector2(1, 1) }, f: { value: 0 } },
+  vertexShader: 'varying vec2 v; void main(){ v=uv-.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'varying vec2 v; uniform vec2 tam; uniform float f; void main(){ vec2 d=abs(v)*(tam+12.)-tam*.5+1.5; float r=length(max(d,0.)); gl_FragColor=vec4(.05,.05,.02,f*pow(1.-clamp(r/6.5,0.,1.),1.7)); }' }));
+halo.renderOrder = 50; halo.raycast = () => {}; const doHalo = new THREE.Vector3();
+function ligaHalo() {
+  const marca = (g, ref) => g.traverse(o => [].concat(o.material ?? []).forEach(m => Object.assign(m, { stencilWrite: true, stencilRef: ref, stencilZPass: THREE.ReplaceStencilOp })));
+  marca(envelope, 1); marca(cartao, 0); envelope.add(halo);
+}
+const descansoP = new THREE.Vector3(), descansoQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.05, 0.1, 0.085));   // o envelope aberto fica atrás do cartão
 const q = new THREE.Quaternion(), grav = new THREE.Vector3(), pivo = new THREE.Vector3(), pAnt = new THREE.Vector3(), vAnt = new THREE.Vector3(), acel = new THREE.Vector3();
 function passo(dt) {
   // molas do giro
@@ -737,8 +747,11 @@ function passo(dt) {
   sombraAba.material.opacity = 0.55 * clamp(1 - abre * 9, 0, 1); sombraAba.visible = sombraAba.material.opacity > 0;
   const topo = Math.max(COSTAS + 0.008, aba.position.z); lombo.position.z = (COSTAS + topo) / 2; lombo.scale.z = (topo - COSTAS) / 2;
   cartao.position.set(0, 9.6 * sobe, 0).applyEuler(cartao.rotation).multiplyScalar(1 - vem); cartao.position.z += Math.sin(Math.PI * vem) * 5;
-  envelope.quaternion.setFromEuler(cartao.rotation).slerp(descansoQ, vem);
-  envelope.position.set(0, -9 * sobe, 0).applyEuler(cartao.rotation).lerp(descansoP, vem); envelope.visible = !V.on && vem < 0.995;   // sai de cena quando o convite aparece
+  const ab = suave(clamp(aberto, 0, 1)), largo = clamp((camera.aspect - 1) / 0.6, 0, 1); descansoP.set(-0.6 - 7.5 * largo * ab, -3.4 - 7.4 * ab - largo * (4.1 - 6.5 * ab), -17);
+  envelope.quaternion.setFromEuler(cartao.rotation).slerp(descansoQ, vem); tamEnv = 1 + (0.17 - 0.11 * largo) * vem;
+  envelope.position.set(0, -9 * sobe, 0).applyEuler(cartao.rotation).lerp(descansoP, vem); envelope.visible = !V.on;   // em tela cheia, só o convite
+  halo.visible = vem > 0.01; halo.material.uniforms.f.value = 0.5 * vem; halo.material.uniforms.tam.value.set(L * Math.max(0.15, Math.abs(Math.cos(giro))), A * (1 + ab) * Math.max(0.15, Math.abs(Math.cos(inc))));
+  envelope.updateWorldMatrix(true, false); halo.position.copy(envelope.worldToLocal(doHalo.set(cartao.position.x + 0.9, cartao.position.y - 1.5, envelope.position.z))); halo.quaternion.copy(envelope.quaternion).invert(); halo.scale.set(halo.material.uniforms.tam.value.x + 12, halo.material.uniforms.tam.value.y + 12, 1);
   capa.rotation.x = -Math.PI * 0.968 * aberto;
   livro.updateWorldMatrix(true, true);
 
@@ -758,7 +771,7 @@ function passo(dt) {
   ang += vAng * dt; if (Math.abs(ang) > 1.35) { ang = Math.sign(ang) * 1.35; vAng *= -0.25; }
   vAngS += ((ang - angS) * 190 - vAngS * 9) * dt; angS += vAngS * dt;
 }
-let ant = 0, intro = false, par = 0, montado = false, nasce = calmo ? 1 : 0;
+let tamEnv = 1, ant = 0, intro = false, par = 0, montado = false, nasce = calmo ? 1 : 0;
 function quadro(t) {
   requestAnimationFrame(quadro);
   if (fundo.uniforms.mv.value < 1 && filme) { fundo.uniforms.mv.value = Math.min(1, fundo.uniforms.mv.value + 0.02); }
@@ -771,7 +784,8 @@ function quadro(t) {
   let dt = Math.min(0.05, (t - ant) / 1000 || 0.016); ant = t;
   const n = Math.ceil(dt / 0.008); for (let i = 0; i < n; i++) passo(dt / n);
   if (Math.abs(vAng) + Math.abs(vG) + Math.abs(vA) > 0.02) acorda(0.6);
-  if (nasce < 1 || envelope.scale.x < 1) { nasce = Math.min(1, nasce + dt / 1.2); const e = nasce < 1 ? Math.max(0.001, 1 - (1 - nasce) ** 3) : 1; envelope.scale.setScalar(e); cartao.scale.setScalar(e); acorda(0.3); }   // o envelope nasce de dentro do anel
+  if (nasce < 1) { nasce = Math.min(1, nasce + dt / 1.2); const e = nasce < 1 ? Math.max(0.001, 1 - (1 - nasce) ** 3) : 1; cartao.scale.setScalar(e); acorda(0.3); }   // o envelope nasce de dentro do anel
+  envelope.scale.setScalar(tamEnv * cartao.scale.x);
   desenha(); pintaBordas(t);
 }
 let luzAnt = -45;
@@ -798,7 +812,7 @@ function desenha() {
 
   // enquadramento: cabe fechado e aberto em qualquer tela
   const mix = THREE.MathUtils.lerp, faixa = (a, b) => suave(clamp((fora - a) / (b - a), 0, 1)), baixo = innerHeight < 520;
-  const envAlt = mix(EA / 2 * (baixo ? 1.2 : 1.55), 19, faixa(0.12, 0.45)), cartAlt = A * (1 + aberto) / 2 * (baixo ? 1.1 : 1.2) + 1.4, v = faixa(0.6, 1);
+  const envAlt = mix(EA / 2 * (baixo ? 1.2 : 1.55), 19, faixa(0.12, 0.45)), cartAlt = A * (1 + aberto) / 2 * (baixo ? 1.1 : 1.2) + 1.4 + 2.7 * clamp((camera.aspect - 1) / 0.6, 0, 1) * (1 - clamp(aberto, 0, 1)), v = faixa(0.6, 1);   // em tela larga, o cartão fechado deixa espaço para a aba do envelope
   meiaAlt = Math.max(mix(envAlt, cartAlt, v), mix(EL / 2 * 1.12, L / 2 * 1.13, v) / camera.aspect); meiaLarg = meiaAlt * camera.aspect;
   const dist = meiaAlt / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.set(px, py - (baixo ? 1 : meiaAlt * 0.09) / Math.max(1, zoom), dist / zoom + 1); camera.lookAt(camera.position.x, camera.position.y, 0);
@@ -809,7 +823,7 @@ function desenha() {
   const luz = Math.round(-45 + lx * 75 + ly * 25); if (luz !== luzAnt) document.documentElement.style.setProperty('--luz', (luzAnt = luz) + 'deg');
   const refl = !inclinado ? 1 : V.on ? 2.2 : 1.7; cena.environmentRotation.set(ly * 0.3 * refl, -lx * 0.55 * refl, 0);
   ceu();
-  renderer.render(cenaFundo, camFundo); renderer.clearDepth(); renderer.render(cena, camera);
+  renderer.render(cenaFundo, camFundo); renderer.clear(false, true, true); renderer.render(cena, camera);
 }
 
 try {
@@ -817,7 +831,7 @@ try {
   T['campo-prof'].generateMipmaps = true; fundo.uniforms.foto.value = T.campo; fundo.uniforms.prof.value = T['campo-prof'];
   mede(); requestAnimationFrame(quadro); vento();
   await Promise.all(nomes.filter(n => !n.startsWith('campo')).map(carrega));
-  montaEnvelope(); monta(); mede(); rotulo();
+  montaEnvelope(); monta(); ligaHalo(); mede(); rotulo();
   for (const n of nomes) { renderer.initTexture(T[n]); await pausa(0); }   // manda as imagens para a placa aos poucos, sem travar a grama
   envelope.scale.setScalar(calmo ? 1 : 0.001); cartao.scale.copy(envelope.scale); renderer.compile(cena, camera);
   const e = $('espera'), falta = 1400 - (performance.now() - (+e.dataset.desde || performance.now())); if (falta > 0) await pausa(falta);   // não pisca quando carrega rápido
