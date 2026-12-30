@@ -636,6 +636,7 @@ $('lugar').addEventListener('click', e => { if (e.target === $('lugar') || e.tar
 $('copiar').onclick = async () => { const ok = await copia(ENDERECO); $('lugar').close(); avisa(ok ? 'Endereço copiado' : ENDERECO); };
 const ficha = $('ficha');
 $('confirmar').onclick = () => { $('pronto').hidden = true; $('presenca').showModal(); };
+document.querySelectorAll('.rola').forEach(e => e.addEventListener('scroll', () => e.classList.toggle('desceu', e.scrollTop > 6), { passive: true }));   // o conteúdo se dissolve antes de chegar ao X
 $('cancelar').onclick = () => $('presenca').close();
 $('presenca').addEventListener('click', e => { if (e.target === $('presenca')) $('presenca').close(); });
 // um campo de nome completo para cada pessoa que vai junto; o que já foi escrito fica guardado ao mudar a quantidade
