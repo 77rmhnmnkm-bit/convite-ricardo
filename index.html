@@ -75,18 +75,19 @@ textarea{resize:none;min-height:76px;display:block}
 #juntos:not([hidden]){display:grid;gap:14px}
 .lista{display:grid;border-radius:20px;overflow:hidden;background:rgba(255,255,255,.62)}
 .lista>*{display:flex;align-items:center;gap:14px;min-height:54px;padding:0 18px;border:0;border-radius:0;color:var(--tinta);font:inherit;font-weight:500;text-decoration:none;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lista>:disabled{opacity:.45;cursor:default}
 .lista>*+*{box-shadow:inset 0 1px rgba(70,30,34,.13)}
 .lista>:active{background-color:rgba(70,30,34,.10)}
 @media(hover:hover){.lista>:hover{background-color:rgba(70,30,34,.06)}}
 .lista>:focus-visible{outline:2px solid var(--vinho);outline-offset:-3px;border-radius:16px}
 .lista svg{flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#lfecha{display:block;width:100%;margin-top:14px}
+#pdicas{margin:16px 2px 0}
+#lfecha,#pfecha{display:block;width:100%;margin-top:14px}
 #pronto{margin:0}
 #pronto a{color:inherit}
-#espera{position:fixed;inset:0;z-index:20;display:grid;place-content:center;background:var(--vinho);transition:opacity .8s}
-#espera img{grid-area:1/1;width:min(64vw,48vh,320px);height:auto;opacity:0;transition:opacity .4s}
+#espera{position:fixed;inset:0;z-index:20;display:grid;place-content:center;background:#fff;transition:opacity .8s}
+#espera img{width:min(50vw,40vh,250px);height:auto;opacity:0;transition:opacity .4s;animation:gira 6s linear infinite;will-change:transform}
 #espera.ok img{opacity:1}
-#espera .gira{animation:gira 6s linear infinite;will-change:transform}
 @keyframes gira{to{transform:rotate(360deg)}}
 @keyframes pulsa{50%{opacity:.55}}
 #texto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -95,8 +96,8 @@ textarea{resize:none;min-height:76px;display:block}
 @media(max-width:400px){.barra button{font-size:15px;padding:0 17px}.grupo button{padding:0 14px}.acoes button{padding:0 16px}}
 @media(max-height:520px){.barra{flex-direction:row;justify-content:center;flex-wrap:wrap;padding-bottom:8px}}
 @media(prefers-reduced-transparency:reduce){.vidro{background:#fff8ee}.tinto{background:var(--vinho)}dialog{background:#fff8ee!important}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}#espera.ok .gira{animation:pulsa 2.4s ease-in-out infinite}}
-@page{size:210mm 148.5mm;margin:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}#espera img{animation:pulsa 2.4s ease-in-out infinite}}
+@page{size:A4 portrait;margin:0}
 @media print{html,body{position:static!important;height:auto!important;overflow:visible!important;background:#fff!important}
   body>*{display:none!important}body>#folhas{display:block!important}
   #folhas img{display:block;width:100vw;height:100vh;object-fit:contain;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}#folhas img+img{break-before:page}}
@@ -104,14 +105,14 @@ textarea{resize:none;min-height:76px;display:block}
 </head>
 <body>
 <canvas id="cena" tabindex="0" role="img" aria-label="Envelope com o convite em 3D. Setas giram, Enter abre, mais e menos aproximam."></canvas>
-<div id="espera" role="status" aria-label="Carregando"><img src="./img/carrega-baixo.webp" alt=""><img class="gira" src="./img/carrega-cobra.webp" alt=""><img src="./img/carrega-cima.webp" alt=""></div>
+<div id="espera" role="status" aria-label="Carregando"><img src="./img/carrega.webp" alt=""></div>
 <script>Promise.all([...document.querySelectorAll('#espera img')].map(i=>i.decode().catch(()=>{}))).then(()=>{const e=document.getElementById('espera');if(e){e.classList.add('ok');e.dataset.desde=performance.now()}})</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lentes"></defs></svg>
 <button id="tela" class="vidro" hidden aria-label="Tela cheia" title="Tela cheia">
   <svg class="entra" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
   <svg class="sai" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
 </button>
-<button id="imprimir" class="vidro" aria-label="Imprimir" title="Imprimir">
+<button id="imprimir" class="vidro" aria-label="Imprimir ou salvar PDF" title="Imprimir ou salvar PDF">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v6.5H7zM17.5 11h.01"/></svg>
 </button>
 <div id="folhas" aria-hidden="true"></div>
@@ -131,6 +132,15 @@ textarea{resize:none;min-height:76px;display:block}
     <button type="button" id="copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.500" y="8.500" width="12" height="12" rx="2.500"/><path d="M15.500 5.500v0a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Copiar endereço</button>
   </div>
   <button type="button" id="lfecha" class="vidro">Fechar</button>
+</dialog>
+<dialog id="papel" class="vidro" aria-labelledby="pptitulo">
+  <h2 id="pptitulo">Imprimir convite</h2><p>Uma folha A4, frente e verso. Dobre ao meio e ela vira o cartão.</p>
+  <div class="lista">
+    <button type="button" id="pimprime"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v6.5H7zM17.5 11h.01"/></svg>Imprimir</button>
+    <button type="button" id="psalva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.800L12 15.300l4.500-4.500M4 17v2.500a1.500 1.500 0 0 0 1.500 1.500h13a1.500 1.500 0 0 0 1.500-1.500V17"/></svg>Salvar PDF</button>
+  </div>
+  <p id="pdicas"><b>Na impressora, escolha:</b><br>A4, colorido, qualidade alta<br>Frente e verso, virando na borda curta<br>Escala 100% e sem margens<br>Papel fosco de 180 a 250 g</p>
+  <button type="button" id="pfecha" class="vidro">Fechar</button>
 </dialog>
 <dialog id="presenca" class="vidro" aria-labelledby="ptitulo">
   <h2 id="ptitulo">Confirmar presença</h2>

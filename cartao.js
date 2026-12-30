@@ -393,19 +393,56 @@ async function telaCheia(v) {
 }
 const ROTULO = canvas.getAttribute('aria-label');
 $('tela').onclick = () => telaCheia(!V.on);
-// impressão: cada página é desenhada em 300 dpi, com o relevo e o brilho, em folhas A5 deitadas
-let imprimindo = false;
-$('imprimir').onclick = async () => {
-  if (imprimindo || !V.on) return; imprimindo = true; const guarda = { ...V }, luz = [lx, ly], pr = renderer.getPixelRatio(), folhas = [];
+// impressão: a mesma folha A4 do convite de papel. Fora: turma (de cabeça para baixo) e capa. Dentro: solenidades e mensagem.
+let folhasA4 = null;
+const emBlob = c => new Promise((ok, erro) => c.toBlob(b => b ? ok(b) : erro(new Error('sem imagem')), 'image/jpeg', 0.95));
+async function preparaFolhas() {
+  const w = toque ? 2480 : 3508, h = Math.round(w * A / L), guarda = { ...V }, luz = [lx, ly], pr = renderer.getPixelRatio(), rolo = [ang, angS];   // 300 dpi no celular, 424 no computador
+  const f = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = w; c.height = 2 * h; return c; }), x = f.map(c => c.getContext('2d'));
   try {
-    renderer.setPixelRatio(1); renderer.setSize(2480, 1754, false); camera.aspect = L / A; vincos.forEach(v => { v.visible = false; }); lx = ly = 0;
-    V.x = 0; V.z = L / A * innerHeight / innerWidth;
-    for (let i = 0; i < 4; i++) { V.y = -A * (i + 0.5); desenha(); const f = new Image(); f.alt = ''; f.src = canvas.toDataURL('image/jpeg', 0.93); folhas.push(f); }
-  } finally { Object.assign(V, guarda); [lx, ly] = luz; vincos.forEach(v => { v.visible = true; }); renderer.setPixelRatio(pr); mede(); desenha(); }
-  await Promise.all(folhas.map(f => f.decode().catch(() => {}))); $('folhas').replaceChildren(...folhas);
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = L / A; vincos.forEach(v => { v.visible = false; }); lx = ly = ang = angS = 0; V.x = 0; V.z = L / A * innerHeight / innerWidth;
+    [[0, 0, h], [1, 1, 0], [2, 1, h], [3, 0, 0]].forEach(([pag, folha, y]) => {
+      V.y = -A * (pag + 0.5); desenha(); const c = x[folha]; c.save();
+      if (pag === 3) { c.translate(w, h); c.rotate(Math.PI); }                            // a contracapa fica de cabeça para baixo, para dar certo depois de dobrar
+      c.drawImage(canvas, 0, y, w, h); c.restore();
+    });
+  } finally { Object.assign(V, guarda); [lx, ly] = luz; [ang, angS] = rolo; vincos.forEach(v => { v.visible = true; }); renderer.setPixelRatio(pr); mede(); desenha(); }
+  const jpg = []; for (const c of f) { jpg.push(await emBlob(c)); c.width = c.height = 0; }
+  const im = jpg.map(b => { const i = new Image(); i.alt = ''; i.src = URL.createObjectURL(b); return i; }); await Promise.all(im.map(i => i.decode())); $('folhas').replaceChildren(...im);
+  return await montaPDF(jpg, w, 2 * h);
+}
+async function montaPDF(jpg, w, h) {         // PDF de duas páginas A4 que já pede à impressora escala 100% e frente e verso na borda curta
+  const partes = [], pos = [], txt = t => new TextEncoder().encode(t); let n = 0; const poe = p => { partes.push(p); n += p.byteLength ?? p.size; }, obj = (i, t) => { pos[i] = n; poe(txt(`${i} 0 obj\n${t}\nendobj\n`)); };
+  const utf = t => '<FEFF' + [...t].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('') + '>', LG = 595.276, AL = 841.89;
+  poe(txt('%PDF-1.7\n')); poe(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, '<</Type/Catalog/Pages 2 0 R/Lang(pt-BR)/ViewerPreferences<</PrintScaling/None/Duplex/DuplexFlipShortEdge/PickTrayByPDFSize true/DisplayDocTitle true>>>>');
+  obj(2, `<</Type/Pages/Count ${jpg.length}/Kids[${jpg.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]>>`);
+  jpg.forEach((b, i) => {
+    const a = 3 + i * 3, d = `q ${LG} 0 0 ${AL} 0 0 cm /I Do Q`;
+    obj(a, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${LG} ${AL}]/Resources<</XObject<</I ${a + 2} 0 R>>>>/Contents ${a + 1} 0 R>>`); obj(a + 1, `<</Length ${d.length}>>\nstream\n${d}\nendstream`);
+    pos[a + 2] = n; poe(txt(`${a + 2} 0 obj\n<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${b.size}>>\nstream\n`)); poe(b); poe(txt('\nendstream\nendobj\n'));
+  });
+  const u = 3 + jpg.length * 3; obj(u, `<</Title${utf('Convite de formatura do Ricardo')}>>`); const x = n;
+  poe(txt(`xref\n0 ${u + 1}\n0000000000 65535 f \n${pos.slice(1).map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${u + 1}/Root 1 0 R/Info ${u} 0 R>>\nstartxref\n${x}\n%%EOF\n`));
+  return new Blob(partes, { type: 'application/pdf' });
+}
+const botoesPapel = v => { $('pimprime').disabled = $('psalva').disabled = !v; };
+$('imprimir').onclick = () => {
+  if (!V.on) return; $('papel').showModal(); if (folhasA4) return;
+  botoesPapel(false); setTimeout(() => { folhasA4 = preparaFolhas(); folhasA4.then(() => botoesPapel(true), () => { folhasA4 = null; botoesPapel(true); $('papel').close(); avisa('Não deu para preparar as folhas. Tente de novo.'); }); }, 60);
+};
+$('pfecha').onclick = () => $('papel').close();
+$('papel').addEventListener('click', e => { if (e.target === $('papel')) $('papel').close(); });
+$('pimprime').onclick = () => {               // o menu continua aberto depois, para salvar o PDF
   let abriu = false; addEventListener('beforeprint', () => { abriu = true; }, { once: true });
   try { window.print(); } catch (e) { /* bloqueado pela página que hospeda */ }
-  await pausa(900); imprimindo = false; if (!abriu) avisa('A impressão está bloqueada aqui. Abra o convite direto no navegador.');
+  setTimeout(() => { if (!abriu) { $('papel').close(); avisa('A impressão está bloqueada aqui. Salve o PDF e imprima por ele.'); } }, 1200);
+};
+$('psalva').onclick = async () => {
+  const pdf = await folhasA4, nome = 'Convite de formatura - Ricardo.pdf'; if (!pdf) return;
+  const baixa = await window.claude?.use?.('downloads').catch(() => null);
+  if (baixa) { try { await baixa.save({ filename: nome, data: pdf }); } catch (e) { /* a pessoa desistiu */ } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(pdf); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) telaCheia(false); });
 
