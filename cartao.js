@@ -758,16 +758,20 @@ function passo(dt) {
   ang += vAng * dt; if (Math.abs(ang) > 1.35) { ang = Math.sign(ang) * 1.35; vAng *= -0.25; }
   vAngS += ((ang - angS) * 190 - vAngS * 9) * dt; angS += vAngS * dt;
 }
-let ant = 0, intro = false, par = 0;
+let ant = 0, intro = false, par = 0, montado = false, nasce = calmo ? 1 : 0;
 function quadro(t) {
   requestAnimationFrame(quadro);
   if (fundo.uniforms.mv.value < 1 && filme) { fundo.uniforms.mv.value = Math.min(1, fundo.uniforms.mv.value + 0.02); }
+  if (!montado) {                                                        // carregando: só o campo ao vento, a meia taxa
+    if (par++ % 2 || (calmo && par > 2)) return; ceu(); renderer.render(cenaFundo, camFundo); pintaBordas(t); $('espera')?.classList.add('campo'); return;
+  }
   if (t > acordado && V.on && tampa()) { ant = t; return; }              // páginas cobrem o campo: nada muda
   if (t > acordado && intro && (calmo || par++ % 2)) { if (calmo) ant = t; return; }   // parado: só o vento, a meia taxa
   intro = true;
   let dt = Math.min(0.05, (t - ant) / 1000 || 0.016); ant = t;
   const n = Math.ceil(dt / 0.008); for (let i = 0; i < n; i++) passo(dt / n);
   if (Math.abs(vAng) + Math.abs(vG) + Math.abs(vA) > 0.02) acorda(0.6);
+  if (nasce < 1 || envelope.scale.x < 1) { nasce = Math.min(1, nasce + dt / 1.2); const e = nasce < 1 ? Math.max(0.001, 1 - (1 - nasce) ** 3) : 1; envelope.scale.setScalar(e); cartao.scale.setScalar(e); acorda(0.3); }   // o envelope nasce de dentro do anel
   desenha(); pintaBordas(t);
 }
 let luzAnt = -45;
@@ -778,6 +782,10 @@ function pintaBordas(t) {
   if (!toque || t < vezCor) return; vezCor = t + 160; const w = canvas.width, h = canvas.height, f = Math.max(2, h >> 7);
   gota.drawImage(canvas, 0, 0, w, f, 0, 0, 48, 1); gota.drawImage(canvas, 0, h - f, w, f, 0, 1, 48, 1); const d = gota.getImageData(0, 0, 48, 2).data;
   ['topo', 'pe'].forEach((id, i) => { const c = [0, 1, 2].map(k => Array.from({ length: 48 }, (_, x) => d[(i * 48 + x) * 4 + k]).sort((a, b) => a - b)[24]); if (corAnt[i] && c.every((v, k) => Math.abs(v - corAnt[i][k]) < 5)) return; corAnt[i] = c; $(id).style.backgroundColor = `rgb(${c.join()})`; });
+}
+function ceu() {
+  fundo.uniforms.t.value = calmo ? 0 : performance.now() / 1000; fundo.uniforms.rato.value.set(clamp(lx, -1.6, 1.6), clamp(ly, -1.6, 1.6)); fundo.uniforms.zoom.value = 1.07 + (zoom - 1) * 0.12;
+  const af = T.campo.image.width / T.campo.image.height; fundo.uniforms.esc.value.set(Math.min(1, camera.aspect / af), Math.min(1, af / camera.aspect)); fundo.uniforms.foco.value = 0.5 - 0.2 * clamp((1.2 - camera.aspect) / 0.6, 0, 1);
 }
 function desenha() {
   dobraPapel();
@@ -800,18 +808,21 @@ function desenha() {
   sol.position.set(-16 + lx * 20, 24 + ly * 12, 36); 
   const luz = Math.round(-45 + lx * 75 + ly * 25); if (luz !== luzAnt) document.documentElement.style.setProperty('--luz', (luzAnt = luz) + 'deg');
   const refl = !inclinado ? 1 : V.on ? 2.2 : 1.7; cena.environmentRotation.set(ly * 0.3 * refl, -lx * 0.55 * refl, 0);
-  fundo.uniforms.t.value = calmo ? 0 : performance.now() / 1000; fundo.uniforms.rato.value.set(clamp(lx, -1.6, 1.6), clamp(ly, -1.6, 1.6)); fundo.uniforms.zoom.value = 1.07 + (zoom - 1) * 0.12;
-  const af = T.campo.image.width / T.campo.image.height; fundo.uniforms.esc.value.set(Math.min(1, camera.aspect / af), Math.min(1, af / camera.aspect)); fundo.uniforms.foco.value = 0.5 - 0.2 * clamp((1.2 - camera.aspect) / 0.6, 0, 1);
+  ceu();
   renderer.render(cenaFundo, camFundo); renderer.clearDepth(); renderer.render(cena, camera);
 }
 
 try {
-  await Promise.all(nomes.map(carrega));
+  await Promise.all(['campo', 'campo-prof'].map(carrega));                 // o campo vem primeiro: a grama já se mexe enquanto o resto chega
   T['campo-prof'].generateMipmaps = true; fundo.uniforms.foto.value = T.campo; fundo.uniforms.prof.value = T['campo-prof'];
+  mede(); requestAnimationFrame(quadro); vento();
+  await Promise.all(nomes.filter(n => !n.startsWith('campo')).map(carrega));
   montaEnvelope(); monta(); mede(); rotulo();
-  const e = $('espera'), falta = 1100 - (performance.now() - (+e.dataset.desde || performance.now())); if (falta > 0) await pausa(falta);   // não pisca quando carrega rápido
-  document.body.dataset.pronto = '1';
-  e.style.opacity = 0; e.style.pointerEvents = 'none'; setTimeout(() => e.remove(), 900); acorda(5); requestAnimationFrame(quadro); vento();
+  for (const n of nomes) { renderer.initTexture(T[n]); await pausa(0); }   // manda as imagens para a placa aos poucos, sem travar a grama
+  envelope.scale.setScalar(calmo ? 1 : 0.001); cartao.scale.copy(envelope.scale); renderer.compile(cena, camera);
+  const e = $('espera'), falta = 1400 - (performance.now() - (+e.dataset.desde || performance.now())); if (falta > 0) await pausa(falta);   // não pisca quando carrega rápido
+  document.body.dataset.pronto = '1'; montado = true; ant = performance.now();
+  e.classList.add('sai'); setTimeout(() => e.remove(), 900); acorda(5);
 } catch (e) {
   console.error(e); document.body.classList.add('sem3d');
 }

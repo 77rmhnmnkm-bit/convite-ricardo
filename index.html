@@ -104,9 +104,14 @@ textarea{resize:none;min-height:76px;display:block}
 #dicaios+#pdicas{margin-top:12px}
 #pronto{margin:0}
 #pronto a{color:inherit}
-#espera{position:fixed;inset:0;z-index:20;display:grid;place-content:center;background:#fff;transition:opacity .8s}
-#espera img{width:min(50vw,40vh,250px);height:auto;opacity:0;transition:opacity .4s;animation:gira 6s linear infinite;will-change:transform}
-#espera.ok img{opacity:1}
+#espera{position:fixed;inset:0;z-index:20;display:grid;place-content:center;overflow:hidden}
+#chao{position:absolute;max-width:none;opacity:0;transition:opacity .5s}
+#cobra{position:relative;width:min(62vw,44vh,300px);height:auto;opacity:0;transition:opacity .5s,scale .8s cubic-bezier(.3,0,.6,1);animation:gira 7s linear infinite;will-change:transform}
+#chao.ok,#cobra.ok{opacity:1}
+#espera.campo #chao{opacity:0}
+#espera.sai{pointer-events:none}
+#espera.sai #cobra{opacity:0;scale:1.7}
+body:not([data-pronto]) :is(.barra,#tela,#imprimir){visibility:hidden}
 @keyframes gira{to{transform:rotate(360deg)}}
 @keyframes pulsa{50%{opacity:.55}}
 #texto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -115,7 +120,7 @@ textarea{resize:none;min-height:76px;display:block}
 @media(max-width:400px){.barra button{font-size:15px;padding:0 17px}.grupo button{padding:0 14px}.acoes button{padding:0 16px}}
 @media(max-height:520px){.barra{flex-direction:row;justify-content:center;flex-wrap:wrap;padding-bottom:8px}}
 @media(prefers-reduced-transparency:reduce){.vidro{background:#fff8ee}.tinto{background:var(--vinho)}dialog.vidro{background:#fff8ee}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}dialog[open]{animation:none}#espera img{animation:pulsa 2.4s ease-in-out infinite}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}dialog[open]{animation:none}#cobra{animation:pulsa 2.4s ease-in-out infinite}}
 @page{size:A4 portrait;margin:0}
 @media print{html,body{position:static!important;height:auto!important;overflow:visible!important;background:#fff!important}
   body>*{display:none!important}body>#folhas{display:block!important}
@@ -126,8 +131,11 @@ textarea{resize:none;min-height:76px;display:block}
 <body>
 <canvas id="cena" tabindex="0" role="img" aria-label="Envelope com o convite em 3D. Setas giram, Enter abre, mais e menos aproximam."></canvas>
 <div id="topo" class="borda"></div><div id="pe" class="borda"></div>
-<div id="espera" role="status" aria-label="Carregando"><img src="./img/carrega.webp" alt=""></div>
-<script>Promise.all([...document.querySelectorAll('#espera img')].map(i=>i.decode().catch(()=>{}))).then(()=>{const e=document.getElementById('espera');if(e){e.classList.add('ok');e.dataset.desde=performance.now()}})</script>
+<div id="espera" role="status" aria-label="Carregando"><img id="chao" src="./img/campo.webp" alt="" fetchpriority="high"><img id="cobra" src="./img/carrega.webp" alt="" fetchpriority="high"></div>
+<script>(()=>{const e=document.getElementById('espera'),[c,o]=e.children;
+const poe=()=>{const w=innerWidth,h=innerHeight,f=c.naturalWidth/c.naturalHeight,a=w/h,H=1.07*Math.max(h,w/f),L=H*f,k=.5-.2*Math.min(1,Math.max(0,(1.2-a)/.6));c.style.cssText=`width:${L}px;height:${H}px;left:${w/2-k*L}px;top:${(h-H)/2}px`};
+c.decode().then(()=>{poe();addEventListener('resize',poe);c.classList.add('ok')}).catch(()=>{});
+o.decode().catch(()=>{}).then(()=>{o.classList.add('ok');e.dataset.desde=performance.now()})})()</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lentes"></defs></svg>
 <button id="tela" class="vidro" hidden aria-label="Tela cheia" title="Tela cheia">
   <svg class="entra" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
@@ -190,6 +198,6 @@ textarea{resize:none;min-height:76px;display:block}
   <p>A cada paciente que confiou em mim enquanto eu aprendia, o meu muito obrigado. Quero levar para toda a vida a responsabilidade de merecer essa confiança.</p>
 </article>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
-<script type="module" src="./cartao.js?v=660f757494"></script>
+<script type="module" src="./cartao.js?v=1a7a12d2e4"></script>
 </body>
 </html>
