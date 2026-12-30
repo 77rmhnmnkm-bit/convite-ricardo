@@ -4,9 +4,9 @@ import * as THREE from 'three';
 const L = 21, A = 14.85, ESP = 0.045, SEG = 28;
 const EL = 22.4, EA = 15.8, ALT = 12.9;                 // envelope
 const OLIVA = 0x5c5e39, FOIL = 0xd9dbdf;   // metal do envelope: prata (o dourado era 0xf1bd70)
-const ZAP = '';                // WhatsApp que recebe as confirmações, só números com 55 e DDD. Vazio: a pessoa escolhe o contato
-const ENDERECO = '';
-const PONTO = '';    // latitude e longitude do local, para Waze, Apple Mapas e Uber
+const ZAP = '5541987417800';                // WhatsApp que recebe as confirmações, só números com 55 e DDD. Vazio: a pessoa escolhe o contato
+const ENDERECO = 'Teatro Santa Maria – Marista, Rua Prof. Joaquim de Matos Barreto, 98, São Lourenço, Curitiba – PR';
+const PONTO = '-25.3887970,-49.2689649';    // latitude e longitude do local, para Waze, Apple Mapas e Uber
 const $ = id => document.getElementById(id);
 const canvas = $('cena');
 const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -96,7 +96,6 @@ async function vento() {                     // sem o vídeo, a foto ondula pelo
 const nomes = ['capa', 'capa-relevo', 'solenidades', 'solenidades-relevo', 'ricardo', 'ricardo-relevo',
   'pessoas', 'pessoas-relevo', 'turma', 'fibra', 'sombra', 'emblema', 'emblema-relevo', 'forro', 'campo', 'campo-prof'];
 const T = {};
-let prontas = 0;
 async function carrega(n) {
   const im = new Image();
   im.src = window.IMAGENS?.[n] ?? `./img/${n}.webp`;
@@ -112,7 +111,6 @@ async function carrega(n) {
   if (/fibra/.test(n)) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   t.needsUpdate = true;
-  $('espera').textContent = `Preparando o convite… ${++prontas} de ${nomes.length}`;
 }
 
 /* ---------- material: papel com fibra + metal em relevo ---------- */
@@ -729,8 +727,9 @@ try {
   await Promise.all(nomes.map(carrega));
   T['campo-prof'].generateMipmaps = true; fundo.uniforms.foto.value = T.campo; fundo.uniforms.prof.value = T['campo-prof'];
   montaEnvelope(); monta(); mede(); rotulo();
+  const e = $('espera'), falta = 1100 - (performance.now() - (+e.dataset.desde || performance.now())); if (falta > 0) await pausa(falta);   // não pisca quando carrega rápido
   document.body.dataset.pronto = '1';
-  $('espera').style.opacity = 0; acorda(5); requestAnimationFrame(quadro); vento();
+  e.style.opacity = 0; e.style.pointerEvents = 'none'; setTimeout(() => e.remove(), 900); acorda(5); requestAnimationFrame(quadro); vento();
 } catch (e) {
   console.error(e); document.body.classList.add('sem3d');
 }

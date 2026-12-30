@@ -83,14 +83,19 @@ textarea{resize:none;min-height:76px;display:block}
 #lfecha{display:block;width:100%;margin-top:14px}
 #pronto{margin:0}
 #pronto a{color:inherit}
-#espera{position:fixed;inset:0;display:grid;place-content:center;transition:opacity .7s;pointer-events:none}
+#espera{position:fixed;inset:0;z-index:20;display:grid;place-content:center;background:var(--vinho);transition:opacity .8s}
+#espera img{grid-area:1/1;width:min(64vw,48vh,320px);height:auto;opacity:0;transition:opacity .4s}
+#espera.ok img{opacity:1}
+#espera .gira{animation:gira 6s linear infinite;will-change:transform}
+@keyframes gira{to{transform:rotate(360deg)}}
+@keyframes pulsa{50%{opacity:.55}}
 #texto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sem3d #texto{position:static;width:auto;height:100%;overflow:auto;clip-path:none;max-width:62ch;margin:auto;padding:32px 20px;user-select:text;-webkit-user-select:text}
 .sem3d canvas,.sem3d .barra,.sem3d #espera{display:none}
 @media(max-width:400px){.barra button{font-size:15px;padding:0 17px}.grupo button{padding:0 14px}.acoes button{padding:0 16px}}
 @media(max-height:520px){.barra{flex-direction:row;justify-content:center;flex-wrap:wrap;padding-bottom:8px}}
 @media(prefers-reduced-transparency:reduce){.vidro{background:#fff8ee}.tinto{background:var(--vinho)}dialog{background:#fff8ee!important}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}#espera.ok .gira{animation:pulsa 2.4s ease-in-out infinite}}
 @page{size:210mm 148.5mm;margin:0}
 @media print{html,body{position:static!important;height:auto!important;overflow:visible!important;background:#fff!important}
   body>*{display:none!important}body>#folhas{display:block!important}
@@ -99,7 +104,8 @@ textarea{resize:none;min-height:76px;display:block}
 </head>
 <body>
 <canvas id="cena" tabindex="0" role="img" aria-label="Envelope com o convite em 3D. Setas giram, Enter abre, mais e menos aproximam."></canvas>
-<div id="espera">Preparando o convite…</div>
+<div id="espera" role="status" aria-label="Carregando"><img src="./img/carrega-baixo.webp" alt=""><img class="gira" src="./img/carrega-cobra.webp" alt=""><img src="./img/carrega-cima.webp" alt=""></div>
+<script>Promise.all([...document.querySelectorAll('#espera img')].map(i=>i.decode().catch(()=>{}))).then(()=>{const e=document.getElementById('espera');if(e){e.classList.add('ok');e.dataset.desde=performance.now()}})</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lentes"></defs></svg>
 <button id="tela" class="vidro" hidden aria-label="Tela cheia" title="Tela cheia">
   <svg class="entra" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
@@ -142,9 +148,9 @@ textarea{resize:none;min-height:76px;display:block}
   </form>
 </dialog>
 <article id="texto">
-  <h1>Convite de formatura de Ricardo Augusto</h1>
+  <h1>Convite de formatura de Ricardo Augusto de Azevedo da Silva</h1>
   <p>Os formandos do curso de Odontologia da UNDB, Turma V Manhã – Profª. Drª. Paula Portella Dresch – 2026, sentem-se honrados em convidá-los para a solenidade de sua formatura.</p>
-  <p>Colação de grau: 17 de março de 2027, às 19h.</p>
+  <p>Colação de grau: 17 de março de 2027, às 19h.<br>Teatro Santa Maria – Marista. Rua Prof. Joaquim de Matos Barreto, 98 – São Lourenço, Curitiba – PR.</p>
   <p>Na clínica, aprendi que o cuidado começa antes de qualquer procedimento. Começa quando a gente puxa uma cadeira, escuta com atenção e dá ao outro tempo para dizer o que o trouxe até ali.</p>
   <p>Hoje, em meio a tantos sorrisos, procuro os mesmos rostos que encontrei nos dias em que ainda não havia nada a celebrar. Aos meus amigos e ao meu amor, que fizeram da presença uma forma de cuidado, esta conquista também pertence a vocês.</p>
   <p>À minha família, agradeço por ter me proporcionado as condições necessárias para realizar este sonho.</p>
