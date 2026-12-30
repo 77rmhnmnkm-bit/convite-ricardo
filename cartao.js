@@ -668,8 +668,15 @@ const completo = c => { const ok = limpo(c).split(' ').filter(p => /\p{L}{2}/u.t
 ficha.addEventListener('submit', e => {
   e.preventDefault(); const vai = ficha.vai.value === 'sim', rec = ficha.recado.value.trim(), nome = limpo(ficha.nome), junto = camposNome.filter(c => !c.disabled);
   if (![ficha.nome, ...junto].every(completo)) return;
-  const n = junto.length + 1, lista = [nome, ...junto.map(limpo)].map((p, i) => `${i + 1}. ${p}`).join('\n');
-  const m = [`Oi, Ricardo! Aqui é ${nome}.`, vai ? `Confirmo minha presença na sua colação de grau, em 17 de março de 2027, às 19h. ${n > 1 ? `Seremos ${n} pessoas:\n${lista}` : 'Vou eu.'}` : 'Não vou conseguir ir à sua colação de grau em 17 de março de 2027.', rec].filter(Boolean).join('\n\n');
+  // *negrito*, _itálico_ e > citação são a formatação do próprio WhatsApp; a primeira linha já conta tudo na notificação
+  const puro = t => t.replace(/[*_~`]/g, ''), gente = [nome, ...junto.map(limpo)].map(puro), n = gente.length;
+  const m = [
+    vai ? `🎓 *Presença confirmada: ${n} ${n > 1 ? 'pessoas' : 'pessoa'}*` : '🎓 *Não vou poder ir*',
+    `Oi, Ricardo! Aqui é *${gente[0]}*.\n${vai ? 'Confirmo minha presença na sua colação de grau.' : 'Infelizmente, não vou conseguir ir à sua colação de grau, em 17 de março de 2027.'}`,
+    vai && `📅 17 de março de 2027, às 19h\n📍 ${ENDERECO.split(',')[0]}`,
+    n > 1 && `*Quem vai*\n${gente.map((p, k) => `${k + 1}. ${p}`).join('\n')}`,
+    rec && `💌 *Recado*\n${rec.split('\n').map(l => l.trim()).filter(Boolean).map(l => `> ${l}`).join('\n')}`
+  ].filter(Boolean).join('\n\n');
   const url = `https://wa.me/${ZAP}?text=${encodeURIComponent(m)}`;
   $('pronto').hidden = false; $('pronto').firstChild.data = ZAP ? 'Agora toque em enviar no WhatsApp para o Ricardo receber. ' : 'Escolha o Ricardo nos seus contatos e toque em enviar. ';
   $('denovo').href = url; window.open(url, '_blank', 'noopener');
