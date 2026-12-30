@@ -70,6 +70,7 @@ textarea{resize:none;min-height:76px;display:block}
 .vai input:focus-visible+span{outline:2px solid var(--vinho);outline-offset:1px}
 .acoes{display:flex;gap:8px}
 .acoes [type=submit]{flex:1}
+#juntos:not([hidden]){display:grid;gap:14px}
 #pronto{margin:0}
 #pronto a{color:inherit}
 #espera{position:fixed;inset:0;display:grid;place-content:center;transition:opacity .7s;pointer-events:none}
@@ -100,11 +101,12 @@ textarea{resize:none;min-height:76px;display:block}
   <h2 id="ptitulo">Confirmar presença</h2>
   <p>Colação de grau em 17 de março de 2027, às 19h. A resposta vai só para o Ricardo, pelo WhatsApp.</p>
   <form id="ficha">
-    <div><label for="nome">Seu nome</label><input type="text" id="nome" name="nome" autocomplete="name" maxlength="80" required></div>
+    <div><label for="nome">Seu nome completo</label><input type="text" id="nome" name="nome" autocomplete="name" autocapitalize="words" maxlength="80" required></div>
     <fieldset><legend>Você vai?</legend><div class="vai">
       <label><input type="radio" name="vai" value="sim" checked><span>Vou</span></label>
       <label><input type="radio" name="vai" value="nao"><span>Não vou poder ir</span></label></div></fieldset>
     <div id="quantos"><label for="pessoas">Quantas pessoas, contando você</label><select id="pessoas" name="pessoas"><option>1<option>2<option>3<option>4<option>5<option>6</select></div>
+    <div id="juntos" role="group" aria-label="Quem vai com você" hidden></div>
     <div><label for="recado">Recado para o Ricardo, se quiser</label><textarea id="recado" name="recado" maxlength="400"></textarea></div>
     <p id="pronto" role="status" hidden>Agora toque em enviar no WhatsApp. <a id="denovo" target="_blank" rel="noopener">Abrir o WhatsApp de novo</a></p>
     <div class="acoes"><button type="submit" class="vidro tinto">Enviar pelo WhatsApp</button><button type="button" id="cancelar" class="vidro">Fechar</button></div>

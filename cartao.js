@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Medidas em centímetros: A5 deitado, dobra no lado de cima.
 const L = 21, A = 14.85, ESP = 0.045, SEG = 28;
-const EL = 22.4, EA = 15.8, ALT = 12.9;                 // envelope
+const EL = 22.4, EA = 15.8, ALT = 12.9, FUNDO = -0.145;                 // envelope
 const OLIVA = 0x5c5e39, FOIL = 0xd9dbdf;   // metal do envelope: prata (o dourado era 0xf1bd70)
 const ZAP = '';                // WhatsApp que recebe as confirmações, só números com 55 e DDD. Vazio: a pessoa escolhe o contato
 const ENDERECO = '';
@@ -248,7 +248,7 @@ function monta() {
 }
 
 /* ---------- envelope ---------- */
-const envelope = new THREE.Group(), aba = new THREE.Group();
+const envelope = new THREE.Group(), aba = new THREE.Group(); let lombo;
 cena.add(envelope); envelope.add(aba); aba.position.y = EA / 2;
 function forma(pts, raio) {                  // polígono com cantos arredondados
   const s = new THREE.Shape(), n = pts.length, v = i => new THREE.Vector2(...pts[(i + n) % n]);
@@ -270,19 +270,26 @@ function montaEnvelope() {
   const forro = lado => papel('forro', { side: lado, relevo: 'neutro', fibra: 0.1, rPapel: 0.8 });
   const frente = papel('capa', { cor: OLIVA, foil: FOIL, rFoil: 0.17, fibra: 0.24 });
   const poe = (pai, geo, mat, z) => { const m = new THREE.Mesh(geo, mat); m.position.z = z; m.castShadow = m.receiveShadow = true; pai.add(m); return m; };
-  const x = EL / 2, y = EA / 2, corpo = (pts, r) => uvEnvelope(new THREE.ExtrudeGeometry(forma(pts, r), { depth: 0.022, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 10 }));
+  const x = EL / 2, y = EA / 2, corpo = (pts, r) => uvEnvelope(new THREE.ExtrudeGeometry(forma(pts, r), { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 10 }));
   // painel da frente (com a logo) e forro de dentro
   poe(envelope, new THREE.BoxGeometry(EL, EA, 0.03), [quina, quina, quina, quina, oliva, frente], -0.13);
   const M = 0.74, dentroG = new THREE.PlaneGeometry(EL - 2 * M, EA - 0.1); uvForro(dentroG, false); poe(envelope, dentroG, forro(THREE.FrontSide), -0.108).castShadow = false;
   // abas laterais e de baixo formam o bolso
-  for (const s of [-1, 1]) poe(envelope, corpo([[s * x, y, 0.1], [s * 3.6, y - 6.3, 0.2], [s * 3.2, -3, 0.2], [s * x, -y, 0.1]], 0.1), [oliva, quina], 0.09);
-  poe(envelope, corpo([[-x, -y, 0.1], [x, -y, 0.1], [x, -y + 3.3, 0.1], [4.1, y - 6.3, 0.9], [-4.1, y - 6.3, 0.9], [-x, -y + 3.3, 0.1]], 0.1), [oliva, quina], 0.135);
+  for (const s of [-1, 1]) poe(envelope, corpo([[s * x, y, 0.1], [s * 3.6, y - 6.3, 0.2], [s * 3.2, -3, 0.2], [s * x, -y, 0.1]], 0.1), [oliva, quina], 0.115);
+  poe(envelope, corpo([[-x, -y, 0.1], [x, -y, 0.1], [x, -y + 3.3, 0.1], [4.1, y - 6.3, 0.9], [-4.1, y - 6.3, 0.9], [-x, -y + 3.3, 0.1]], 0.1), [oliva, quina], 0.14);
+  // dobras de papel que fecham as laterais e o fundo; a de cima acompanha a aba e some quando ela abre
+  const dobra = (comp, giro, px, py, ate) => {
+    const g = new THREE.CylinderGeometry(1, 1, comp, 20, 1, true, 0, Math.PI), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, 0.2 + p.getZ(i) * 0.008, p.getY(i) / EA + 0.5);
+    const m = poe(envelope, g, oliva, (FUNDO + ate) / 2); m.rotation.z = giro; m.position.x = px; m.position.y = py; m.scale.set(0.075, 1, (ate - FUNDO) / 2); return m;
+  };
+  dobra(EA, 0, x, 0, 0.19); dobra(EA, Math.PI, -x, 0, 0.19); dobra(EL, -Math.PI / 2, 0, -y, 0.188); lombo = dobra(EL, Math.PI / 2, 0, y, 0.25);
   // aba de cima, com o medalhão
   const pontos = d => [[-x + d, 0, 0.05], [x - d, 0, 0.05], [x - d, -3.1, 0.6], [0, -ALT + d * 1.35, 1.7], [-x + d, -3.1, 0.6]];
-  const ga = new THREE.ExtrudeGeometry(forma(pontos(0), 0.1), { depth: 0.022, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 16 });
+  const ga = new THREE.ExtrudeGeometry(forma(pontos(0), 0.1), { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 16 });
   poe(aba, uvEnvelope(ga, y), [oliva, quina], 0);
   const gf = new THREE.ShapeGeometry(forma(pontos(M), 0.1), 16); uvForro(gf, true); poe(aba, gf, forro(THREE.BackSide), -0.014).castShadow = false;
-  const h = 7, med = poe(aba, new THREE.PlaneGeometry(h * 1314 / 1736, h), papel('emblema', { transparent: true, foil: FOIL, rFoil: 0.27, fibra: 0.2, rep: [1.77, 2.35] }), 0.036);
+  const h = 7, med = poe(aba, new THREE.PlaneGeometry(h * 1314 / 1736, h), papel('emblema', { transparent: true, foil: FOIL, rFoil: 0.27, fibra: 0.2, rep: [1.77, 2.35] }), 0.054);
   med.position.y = -5.25; med.castShadow = false;
 }
 function uvForro(g, aba) {                    // uma pintura só: aba aberta em cima, fundo do envelope embaixo
@@ -519,11 +526,26 @@ const ficha = $('ficha');
 $('confirmar').onclick = () => { $('pronto').hidden = true; $('presenca').showModal(); };
 $('cancelar').onclick = () => $('presenca').close();
 $('presenca').addEventListener('click', e => { if (e.target === $('presenca')) $('presenca').close(); });
-ficha.addEventListener('change', () => { $('quantos').hidden = ficha.vai.value !== 'sim'; });
+// um campo de nome completo para cada pessoa que vai junto; o que já foi escrito fica guardado ao mudar a quantidade
+const camposNome = [];
+function acompanhantes() {
+  const vai = ficha.vai.value === 'sim', n = vai ? +ficha.pessoas.value - 1 : 0, lugar = $('juntos'); $('quantos').hidden = !vai;
+  while (camposNome.length < n) {
+    const i = camposNome.length + 2, d = document.createElement('div'), l = document.createElement('label'), c = document.createElement('input');
+    l.htmlFor = c.id = c.name = `nome${i}`; l.textContent = `Nome completo da ${i}ª pessoa`; c.type = 'text'; c.maxLength = 80; c.autocomplete = 'off'; c.setAttribute('autocapitalize', 'words');
+    d.append(l, c); lugar.append(d); camposNome.push(c);
+  }
+  camposNome.forEach((c, i) => { c.disabled = i >= n; c.required = i < n; c.parentNode.hidden = i >= n; }); lugar.hidden = !n;
+}
+ficha.addEventListener('change', acompanhantes);
+ficha.addEventListener('input', e => e.target.setCustomValidity?.(''));
+const limpo = c => c.value.trim().replace(/\s+/g, ' ');
+const completo = c => { const ok = limpo(c).split(' ').filter(p => /\p{L}{2}/u.test(p)).length > 1; c.setCustomValidity(ok ? '' : 'Escreva o nome e o sobrenome.'); if (!ok) c.reportValidity(); return ok; };
 ficha.addEventListener('submit', e => {
-  e.preventDefault(); const vai = ficha.vai.value === 'sim', n = +ficha.pessoas.value, rec = ficha.recado.value.trim(), nome = ficha.nome.value.trim();
-  if (!nome) { ficha.nome.value = ''; ficha.nome.reportValidity(); return; }
-  const m = [`Oi, Ricardo! Aqui é ${nome}.`, vai ? `Confirmo minha presença na sua colação de grau, em 17 de março de 2027, às 19h. ${n > 1 ? `Seremos ${n} pessoas, contando comigo.` : 'Vou eu.'}` : 'Não vou conseguir ir à sua colação de grau em 17 de março de 2027.', rec].filter(Boolean).join('\n\n');
+  e.preventDefault(); const vai = ficha.vai.value === 'sim', rec = ficha.recado.value.trim(), nome = limpo(ficha.nome), junto = camposNome.filter(c => !c.disabled);
+  if (![ficha.nome, ...junto].every(completo)) return;
+  const n = junto.length + 1, lista = [nome, ...junto.map(limpo)].map((p, i) => `${i + 1}. ${p}`).join('\n');
+  const m = [`Oi, Ricardo! Aqui é ${nome}.`, vai ? `Confirmo minha presença na sua colação de grau, em 17 de março de 2027, às 19h. ${n > 1 ? `Seremos ${n} pessoas:\n${lista}` : 'Vou eu.'}` : 'Não vou conseguir ir à sua colação de grau em 17 de março de 2027.', rec].filter(Boolean).join('\n\n');
   const url = `https://wa.me/${ZAP}?text=${encodeURIComponent(m)}`;
   $('pronto').hidden = false; $('pronto').firstChild.data = ZAP ? 'Agora toque em enviar no WhatsApp para o Ricardo receber. ' : 'Escolha o Ricardo nos seus contatos e toque em enviar. ';
   $('denovo').href = url; window.open(url, '_blank', 'noopener');
@@ -556,7 +578,8 @@ function passo(dt) {
   if (alvoF || aberto < 0.02) fora += clamp(alvoF - fora, -dt / 3, dt / 3.4);
   const tr = (a, b) => suave(clamp((fora - a) / (b - a), 0, 1)), sobe = tr(0.24, 0.62), vem = tr(0.56, 1), abre = tr(0, 0.3);
   livre.value = vem;
-  aba.rotation.x = -0.028 - Math.PI * 1.01 * abre; aba.position.z = 0.19 - 0.31 * abre;
+  aba.rotation.x = -0.0005 - Math.PI * 1.018 * abre; aba.position.z = 0.197 - 0.317 * abre;
+  const topo = Math.max(FUNDO + 0.03, aba.position.z + 0.045 * (1 - abre)); lombo.position.z = (FUNDO + topo) / 2; lombo.scale.z = (topo - FUNDO) / 2;
   cartao.position.set(0, 9.6 * sobe, 0).applyEuler(cartao.rotation).multiplyScalar(1 - vem); cartao.position.z += Math.sin(Math.PI * vem) * 5;
   envelope.quaternion.setFromEuler(cartao.rotation).slerp(descansoQ, vem);
   envelope.position.set(0, -9 * sobe, 0).applyEuler(cartao.rotation).lerp(descansoP, vem); envelope.visible = !V.on && vem < 0.995;   // sai de cena quando o convite aparece
