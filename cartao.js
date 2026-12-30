@@ -590,8 +590,9 @@ function inclinacao(e) {
   const a = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180, dif = (x, y) => ((x - y + 540) % 360) - 180;
   if (Math.abs(e.beta) > 80 && b0 !== null) { g0 = e.gamma; }               // aparelho em pé: gama salta, então recomeça dali
   b0 ??= e.beta; g0 ??= e.gamma; const b = dif(e.beta, b0), g = dif(e.gamma, g0);
-  b0 += b * 0.002; g0 += g * 0.002;                                        // volta devagar ao centro na posição em que a pessoa segura
-  inclinado = true; lxA = clamp((g * Math.cos(a) + b * Math.sin(a)) / 11, -1.9, 1.9); lyA = clamp((b * Math.cos(a) - g * Math.sin(a)) / 11, -1.9, 1.9); acorda(0.5);
+  const forte = V.on, vol = forte ? 0.002 : 0.004, div = forte ? 11 : 22, max = forte ? 1.9 : 1.6;   // resposta forte só em tela cheia
+  b0 += b * vol; g0 += g * vol;                                        // volta devagar ao centro na posição em que a pessoa segura
+  inclinado = true; lxA = clamp((g * Math.cos(a) + b * Math.sin(a)) / div, -max, max); lyA = clamp((b * Math.cos(a) - g * Math.sin(a)) / div, -max, max); acorda(0.5);
 }
 addEventListener('deviceorientation', inclinacao);
 addEventListener('click', async () => {      // o iPhone (e a página do Claude) pedem licença no primeiro toque
@@ -665,6 +666,28 @@ ficha.addEventListener('input', e => { e.target.setCustomValidity?.(''); if (ehN
 for (const t of ['compositionend', 'focusout']) ficha.addEventListener(t, e => { if (ehNome(e.target)) ajeita(e.target); });
 const limpo = c => maiusculas(c.value.trim().replace(/\s+/g, ' '));
 const completo = c => { const ok = limpo(c).split(' ').filter(p => /\p{L}{2}/u.test(p)).length > 1; c.setCustomValidity(ok ? '' : 'Escreva o nome e o sobrenome.'); if (!ok) c.reportValidity(); return ok; };
+// além do WhatsApp, a resposta entra na lista do Ricardo. Só o link dos convidados grava; sem internet, tenta de novo quando a página voltar
+const LISTA = 'https://mmnemhazydtdqnudiyjz.supabase.co/rest/v1/rpc/confirmar', CHAVE = 'sb_publishable_4y7EYuOWOgv2DfMn5wt2Fg_54gFai8Q';   // chave pública: só envia, não lê
+const gaveta = { le: k => { try { return localStorage.getItem(k); } catch { return null; } }, poe: (k, v) => { try { localStorage.setItem(k, v); } catch { /* navegação privada */ } } };
+let fila = {}, mandando = false; try { fila = JSON.parse(gaveta.le('convite-fila')) || {}; } catch { /* começa vazia */ }
+async function mandaLista() {
+  if (mandando) return; mandando = true;
+  for (const k of Object.keys(fila)) {
+    const corpo = JSON.stringify(fila[k]);
+    try {
+      const r = await fetch(LISTA, { method: 'POST', keepalive: true, headers: { apikey: CHAVE, 'Content-Type': 'application/json' }, body: corpo });
+      if ((r.ok || r.status === 400) && JSON.stringify(fila[k]) === corpo) { delete fila[k]; gaveta.poe('convite-fila', JSON.stringify(fila)); }
+    } catch { break; }
+  }
+  mandando = false;
+}
+function guardaLista(nome, vai, acompanhantes, recado) {
+  if (!location.hostname.endsWith('.github.io')) return;
+  let id = gaveta.le('convite-id'); if (!id) gaveta.poe('convite-id', id = crypto.randomUUID());
+  fila[nome.toLowerCase()] = { p_aparelho: id, p_nome: nome, p_vai: vai, p_acompanhantes: acompanhantes, p_recado: recado }; gaveta.poe('convite-fila', JSON.stringify(fila)); mandaLista();
+}
+if (Object.keys(fila).length) mandaLista();
+for (const t of ['online', 'pageshow', 'visibilitychange']) (t === 'visibilitychange' ? document : window).addEventListener(t, () => { if (!document.hidden && Object.keys(fila).length) mandaLista(); });
 ficha.addEventListener('submit', e => {
   e.preventDefault(); const vai = ficha.vai.value === 'sim', rec = ficha.recado.value.trim(), nome = limpo(ficha.nome), junto = camposNome.filter(c => !c.disabled);
   if (![ficha.nome, ...junto].every(completo)) return;
@@ -677,6 +700,7 @@ ficha.addEventListener('submit', e => {
     n > 1 && `*Quem vai*\n${gente.map((p, k) => `${k + 1}. ${p}`).join('\n')}`,
     rec && `💌 *Recado*\n${rec.split('\n').map(l => l.trim()).filter(Boolean).map(l => `> ${l}`).join('\n')}`
   ].filter(Boolean).join('\n\n');
+  guardaLista(nome, vai, vai ? junto.map(limpo) : [], rec);
   const url = `https://wa.me/${ZAP}?text=${encodeURIComponent(m)}`;
   $('pronto').hidden = false; $('pronto').firstChild.data = ZAP ? 'Agora toque em enviar no WhatsApp para o Ricardo receber. ' : 'Escolha o Ricardo nos seus contatos e toque em enviar. ';
   $('denovo').href = url; window.open(url, '_blank', 'noopener');
@@ -700,11 +724,10 @@ function passo(dt) {
   vA = mola(aberto, vA, fora > 0.86 ? alvoA : 0, kA, cA); aberto += vA * dt;
   if (aberto < 0) { aberto = 0; vA = Math.max(0, vA); } if (aberto > 1) { aberto = 1; vA = Math.min(0, vA); }
   flex += (clamp(-vA * 1.5, -2.2, 2.2) * Math.sin(Math.PI * aberto) - flex) * Math.min(1, dt * 9);
-  const s = Math.min(1, dt * (inclinado ? 12 : 8));
+  const s = Math.min(1, dt * (inclinado && V.on ? 12 : 8));
   lx += (lxA - lx) * s; ly += (lyA - ly) * s; zoom += (zAlvo - zoom) * s * 1.3; px += (pxA - px) * s * 1.3; py += (pyA - py) * s * 1.3;
 
-  const mao = inclinado ? 4.2 - 1.8 * clamp(aberto, 0, 1) : 1;           // com o celular na mão, envelope e cartão viram junto; aberto, menos, para dar para ler
-  cartao.rotation.set(inc + ly * -0.05 * mao, giro + lx * 0.07 * mao, 0, 'XYZ');
+  cartao.rotation.set(inc + ly * -0.05, giro + lx * 0.07, 0, 'XYZ');
   livro.position.y = A / 2 * (1 - aberto);
   // envelope: a aba abre, o cartão sobe, vem para a frente e o envelope recua
   if (alvoF || aberto < 0.02) fora += clamp(alvoF - fora, -dt / 3, dt / 3.4);
@@ -776,7 +799,7 @@ function desenha() {
 
   sol.position.set(-16 + lx * 20, 24 + ly * 12, 36); 
   const luz = Math.round(-45 + lx * 75 + ly * 25); if (luz !== luzAnt) document.documentElement.style.setProperty('--luz', (luzAnt = luz) + 'deg');
-  const refl = inclinado ? 2.2 : 1; cena.environmentRotation.set(ly * 0.3 * refl, -lx * 0.55 * refl, 0);
+  const refl = !inclinado ? 1 : V.on ? 2.2 : 1.7; cena.environmentRotation.set(ly * 0.3 * refl, -lx * 0.55 * refl, 0);
   fundo.uniforms.t.value = calmo ? 0 : performance.now() / 1000; fundo.uniforms.rato.value.set(clamp(lx, -1.6, 1.6), clamp(ly, -1.6, 1.6)); fundo.uniforms.zoom.value = 1.07 + (zoom - 1) * 0.12;
   const af = T.campo.image.width / T.campo.image.height; fundo.uniforms.esc.value.set(Math.min(1, camera.aspect / af), Math.min(1, af / camera.aspect)); fundo.uniforms.foco.value = 0.5 - 0.2 * clamp((1.2 - camera.aspect) / 0.6, 0, 1);
   renderer.render(cenaFundo, camFundo); renderer.clearDepth(); renderer.render(cena, camera);
