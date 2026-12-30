@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Medidas em centímetros: A5 deitado, dobra no lado de cima.
 const L = 21, A = 14.85, ESP = 0.045, SEG = 28;
-const EL = 22.4, EA = 15.8, ALT = 12.9, FUNDO = -0.145;                 // envelope
+const EL = 22.4, EA = 15.8, ALT = 12.9;                 // envelope
 const OLIVA = 0x5c5e39, FOIL = 0xd9dbdf;   // metal do envelope: prata (o dourado era 0xf1bd70)
 const ZAP = '';                // WhatsApp que recebe as confirmações, só números com 55 e DDD. Vazio: a pessoa escolhe o contato
 const ENDERECO = '';
@@ -248,7 +248,7 @@ function monta() {
 }
 
 /* ---------- envelope ---------- */
-const envelope = new THREE.Group(), aba = new THREE.Group(); let lombo;
+const envelope = new THREE.Group(), aba = new THREE.Group(); let lombo, sombraAba;
 cena.add(envelope); envelope.add(aba); aba.position.y = EA / 2;
 function forma(pts, raio) {                  // polígono com cantos arredondados
   const s = new THREE.Shape(), n = pts.length, v = i => new THREE.Vector2(...pts[(i + n) % n]);
@@ -263,34 +263,82 @@ function uvEnvelope(g, dy = 0) {
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / EL + 0.5, (p.getY(i) + dy) / EA + 0.5);
   return g;
 }
+// papel de verdade não é reto: nas dobras as folhas se juntam, no meio o cartão estufa e a superfície ondula de leve
+const MEIO = -0.09;
+function relevoPapel(x, y, z, naAba) {
+  const X = EL / 2, Y = EA / 2, borda = (d, r) => Math.sin(clamp(d / r, 0, 1) * Math.PI / 2);
+  const h = 0.3 + 0.7 * borda(X - Math.abs(x), 0.9) * borda(Y - Math.abs(y), 0.65), b = (1 - clamp(x / X, -1, 1) ** 2) * (1 - clamp(y / Y, -1, 1) ** 2);
+  const onda = 0.016 * Math.sin(0.55 * x + 1.1) * Math.sin(0.62 * y + 0.4) + 0.008 * Math.sin(1.25 * x - 0.9 * y);
+  const t = naAba ? clamp((Y - y) / ALT, 0, 1) : 0;
+  return MEIO + (z - MEIO) * h + (z > MEIO ? 0.1 : -0.08) * b + onda * Math.sqrt(b) + 0.075 * t ** 3;
+}
+function molda(geo, z, naAba = false) {   // subdivide a folha e dá a ela a forma do papel, com as normais certas
+  const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, dy = naAba ? EA / 2 : 0;
+  const grupos = g.groups.length ? g.groups : [{ start: 0, count: P.count, materialIndex: 0 }], sai = new THREE.BufferGeometry(), pos = [], nor = [], uvs = [];
+  const meio = (a, b) => a.map((v, i) => (v + b[i]) / 2), longe = (a, b) => {   // malha fina junto às dobras, onde o papel curva
+    const m = Math.min(EL / 2 - Math.abs(a[0] + b[0]) / 2, EA / 2 - Math.abs(a[1] + b[1]) / 2), l = Math.hypot(a[0] - b[0], a[1] - b[1]); return l > Math.max(0.24, Math.min(0.9, (m - l / 2) * 0.7));
+  };
+  for (const q of grupos) {
+    const de = pos.length / 3, pilha = [];
+    for (let i = q.start; i < q.start + q.count; i += 3) pilha.push([0, 1, 2].map(k => [P.getX(i + k), P.getY(i + k) + dy, P.getZ(i + k) + z, N.getX(i + k), N.getY(i + k), N.getZ(i + k), U.getX(i + k), U.getY(i + k)]));
+    while (pilha.length) {
+      let [a, b, c] = pilha.pop(); const f = [longe(a, b), longe(b, c), longe(c, a)], n = f[0] + f[1] + f[2];
+      if (n === 3) { const x = meio(a, b), y = meio(b, c), w = meio(c, a); pilha.push([a, x, w], [x, b, y], [w, y, c], [x, y, w]); continue; }
+      if (n) {
+        while (!(f[0] && (n === 1 || f[1]))) { [a, b, c] = [b, c, a]; f.push(f.shift()); }
+        const x = meio(a, b); if (n === 1) pilha.push([a, x, c], [x, b, c]); else { const y = meio(b, c); pilha.push([x, b, y], [a, x, y], [a, y, c]); }
+        continue;
+      }
+      for (const [x, y, w, nx, ny, nz, u, v] of [a, b, c]) {
+        const e = 0.01, F = (p, q, r) => relevoPapel(p, q, r, naAba), fz = Math.max(0.05, (F(x, y, w + e) - F(x, y, w)) / e);
+        const m = nz / fz, mx = nx - (F(x + e, y, w) - F(x - e, y, w)) / (2 * e) * m, my = ny - (F(x, y + e, w) - F(x, y - e, w)) / (2 * e) * m, l = Math.hypot(mx, my, m) || 1;
+        pos.push(x, y - dy, F(x, y, w)); nor.push(mx / l, my / l, m / l); uvs.push(u, v);
+      }
+    }
+    sai.addGroup(de, pos.length / 3 - de, q.materialIndex);
+  }
+  sai.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sai.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); sai.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  if (naAba) sai.translate(0, 0, -EIXO); return sai;
+}
+const EIXO = MEIO + 0.19 * 0.3, COSTAS = MEIO - 0.05 * 0.3;     // altura da dobra de cima e das costas, na borda
 function montaEnvelope() {
   const neutro = T.neutro = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1); neutro.needsUpdate = true;
   const oliva = papel('capa', { cor: OLIVA, relevo: 'neutro', fibra: 0.24 });
   const quina = new THREE.MeshStandardMaterial({ color: 0x74764c, roughness: 0.9 });
   const forro = lado => papel('forro', { side: lado, relevo: 'neutro', fibra: 0.1, rPapel: 0.8 });
-  const frente = papel('capa', { cor: OLIVA, foil: FOIL, rFoil: 0.17, fibra: 0.24 });
-  const poe = (pai, geo, mat, z) => { const m = new THREE.Mesh(geo, mat); m.position.z = z; m.castShadow = m.receiveShadow = true; pai.add(m); return m; };
-  const x = EL / 2, y = EA / 2, corpo = (pts, r) => uvEnvelope(new THREE.ExtrudeGeometry(forma(pts, r), { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 10 }));
-  // painel da frente (com a logo) e forro de dentro
-  poe(envelope, new THREE.BoxGeometry(EL, EA, 0.03), [quina, quina, quina, quina, oliva, frente], -0.13);
-  const M = 0.74, dentroG = new THREE.PlaneGeometry(EL - 2 * M, EA - 0.1); uvForro(dentroG, false); poe(envelope, dentroG, forro(THREE.FrontSide), -0.108).castShadow = false;
+  const poe = (pai, geo, mat) => { const m = new THREE.Mesh(geo, Array.isArray(mat) || !geo.groups.length ? mat : [mat]); m.castShadow = m.receiveShadow = true; pai.add(m); return m; };
+  const x = EL / 2, y = EA / 2, corte = (pts, r, bisel, dy = 0) => uvEnvelope(new THREE.ExtrudeGeometry(forma(pts, r), { depth: 0.014, bevelEnabled: true, bevelSize: bisel, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 16 }), dy);
+  // costas e forro de dentro
+  const c0 = uvEnvelope(new THREE.PlaneGeometry(EL, EA)).rotateY(Math.PI); poe(envelope, molda(c0, -0.14), oliva);
+  const M = 0.74, dentroG = new THREE.PlaneGeometry(EL - 2 * M, EA - 0.1); uvForro(dentroG, false); poe(envelope, molda(dentroG, -0.118), forro(THREE.FrontSide)).castShadow = false;
+  const c1 = uvEnvelope(new THREE.PlaneGeometry(EL, EA)); poe(envelope, molda(c1, -0.124), oliva);
   // abas laterais e de baixo formam o bolso
-  for (const s of [-1, 1]) poe(envelope, corpo([[s * x, y, 0.1], [s * 3.6, y - 6.3, 0.2], [s * 3.2, -3, 0.2], [s * x, -y, 0.1]], 0.1), [oliva, quina], 0.115);
-  poe(envelope, corpo([[-x, -y, 0.1], [x, -y, 0.1], [x, -y + 3.3, 0.1], [4.1, y - 6.3, 0.9], [-4.1, y - 6.3, 0.9], [-x, -y + 3.3, 0.1]], 0.1), [oliva, quina], 0.14);
-  // dobras de papel que fecham as laterais e o fundo; a de cima acompanha a aba e some quando ela abre
+  for (const s of [-1, 1]) poe(envelope, molda(corte([[s * x, y, 0.1], [s * 3.6, y - 6.3, 0.35], [s * 3.2, -3, 0.35], [s * x, -y, 0.1]], 0.1, 0.012), 0.05), [oliva, quina]);
+  poe(envelope, molda(corte([[-x, -y, 0.1], [x, -y, 0.1], [x, -y + 3.3, 0.1], [4.1, y - 6.3, 1.1], [-4.1, y - 6.3, 1.1], [-x, -y + 3.3, 0.1]], 0.1, 0.012), 0.072), [oliva, quina]);
+  // dobras arredondadas que fecham as laterais e o fundo; a de cima acompanha a aba
   const dobra = (comp, giro, px, py, ate) => {
-    const g = new THREE.CylinderGeometry(1, 1, comp, 20, 1, true, 0, Math.PI), p = g.attributes.position, uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, 0.2 + p.getZ(i) * 0.008, p.getY(i) / EA + 0.5);
-    const m = poe(envelope, g, oliva, (FUNDO + ate) / 2); m.rotation.z = giro; m.position.x = px; m.position.y = py; m.scale.set(0.075, 1, (ate - FUNDO) / 2); return m;
+    const g = new THREE.CylinderGeometry(1, 1, comp, 14, 1, true, 0, Math.PI), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, 0.2 + p.getZ(i) * 0.004, p.getY(i) / EA + 0.5);
+    const m = poe(envelope, g, oliva); m.rotation.z = giro; m.position.set(px, py, (COSTAS + ate) / 2); m.scale.set(0.035, 1, (ate - COSTAS) / 2); return m;
   };
-  dobra(EA, 0, x, 0, 0.19); dobra(EA, Math.PI, -x, 0, 0.19); dobra(EL, -Math.PI / 2, 0, -y, 0.188); lombo = dobra(EL, Math.PI / 2, 0, y, 0.25);
+  const f = MEIO + 0.182 * 0.3; dobra(EA, 0, x, 0, f); dobra(EA, Math.PI, -x, 0, f); dobra(EL, -Math.PI / 2, 0, -y, f); lombo = dobra(EL, Math.PI / 2, 0, y, EIXO);
   // aba de cima, com o medalhão
-  const pontos = d => [[-x + d, 0, 0.05], [x - d, 0, 0.05], [x - d, -3.1, 0.6], [0, -ALT + d * 1.35, 1.7], [-x + d, -3.1, 0.6]];
-  const ga = new THREE.ExtrudeGeometry(forma(pontos(0), 0.1), { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 16 });
-  poe(aba, uvEnvelope(ga, y), [oliva, quina], 0);
-  const gf = new THREE.ShapeGeometry(forma(pontos(M), 0.1), 16); uvForro(gf, true); poe(aba, gf, forro(THREE.BackSide), -0.014).castShadow = false;
-  const h = 7, med = poe(aba, new THREE.PlaneGeometry(h * 1314 / 1736, h), papel('emblema', { transparent: true, foil: FOIL, rFoil: 0.27, fibra: 0.2, rep: [1.77, 2.35] }), 0.054);
-  med.position.y = -5.25; med.castShadow = false;
+  const pontos = d => [[-x + d, 0, 0.05], [x - d, 0, 0.05], [x - d, -3.1, 0.7], [0, -ALT + d * 1.35, 1.9], [-x + d, -3.1, 0.7]];
+  poe(aba, molda(corte(pontos(0), 0.1, 0.018, y), 0.098, true), [oliva, quina]);
+  // sombra de contato: é ela que desenha o V
+  const c = document.createElement('canvas'), k = 1024 / EL; c.width = 1024; c.height = Math.round(EA * k); const x2 = c.getContext('2d'), contorno = forma(pontos(0), 0.1).getPoints(16);
+  x2.shadowColor = '#000'; x2.shadowOffsetX = 3000;
+  for (const [borra, desce, forca] of [[30, 12, 0.5], [7, 3, 0.6]]) {
+    x2.shadowBlur = borra; x2.shadowOffsetY = desce; x2.globalAlpha = forca; x2.beginPath();
+    contorno.forEach((p, n) => x2[n ? 'lineTo' : 'moveTo']((p.x + x) * k - 3000, -p.y * k)); x2.closePath(); x2.fill();
+  }
+  x2.shadowColor = 'transparent'; x2.globalAlpha = 1; x2.globalCompositeOperation = 'destination-out'; x2.beginPath();   // embaixo da aba não precisa de sombra
+  contorno.forEach((p, n) => x2[n ? 'lineTo' : 'moveTo']((p.x * 1.02 + x) * k, (-p.y - 0.06) * k)); x2.closePath(); x2.fill();
+  sombraAba = poe(envelope, molda(new THREE.PlaneGeometry(EL, EA), 0.0925), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 }));
+  sombraAba.castShadow = sombraAba.receiveShadow = false; sombraAba.renderOrder = 1;
+  const gf = new THREE.ShapeGeometry(forma(pontos(M), 0.1), 16); uvForro(gf, true); poe(aba, molda(gf, 0.088, true), forro(THREE.BackSide)).castShadow = false;
+  const h = 7, mg = new THREE.PlaneGeometry(h * 1314 / 1736, h); mg.translate(0, -5.25, 0);
+  const med = poe(aba, molda(mg, 0.122, true), papel('emblema', { transparent: true, foil: FOIL, rFoil: 0.27, fibra: 0.2, rep: [1.77, 2.35] })); med.castShadow = false; med.renderOrder = 2;
 }
 function uvForro(g, aba) {                    // uma pintura só: aba aberta em cima, fundo do envelope embaixo
   const p = g.attributes.position, uv = g.attributes.uv;
@@ -300,6 +348,7 @@ function uvForro(g, aba) {                    // uma pintura só: aba aberta em 
 /* ---------- tela cheia: as quatro páginas em uma tira contínua ---------- */
 const tira = new THREE.Group(); tira.visible = false; cena.add(tira);
 let pagSol;
+const vincos = [];
 function montaTira(M, plano) {
   ['capa', 'solenidades', 'ricardo', 'turma'].forEach((n, i) => {
     const p = new THREE.Mesh(plano, M[n]); p.position.y = -A * (i + 0.5); p.receiveShadow = true; tira.add(p);
@@ -310,7 +359,7 @@ function montaTira(M, plano) {
   const c = document.createElement('canvas'); c.width = 1; c.height = 64; const x = c.getContext('2d'), d = x.createLinearGradient(0, 0, 0, 64);
   [[0, 0], [0.38, 0.1], [0.5, 0.42], [0.53, 0.12], [1, 0]].forEach(([k, a]) => d.addColorStop(k, `rgba(38,10,14,${a})`)); x.fillStyle = d; x.fillRect(0, 0, 1, 64);
   const m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }); m.map.colorSpace = THREE.SRGBColorSpace;
-  for (const i of [1, 2, 3]) { const v = new THREE.Mesh(new THREE.PlaneGeometry(L, 1.5), m); v.position.set(0, -A * i, 0.02); v.renderOrder = 3; tira.add(v); }
+  for (const i of [1, 2, 3]) { const v = new THREE.Mesh(new THREE.PlaneGeometry(L, 1.5), m); v.position.set(0, -A * i, 0.02); v.renderOrder = 3; tira.add(v); vincos.push(v); }
 }
 const V = { on: false, z: 1, zA: 1, x: 0, y: 0, xA: 0, yA: 0, vx: 0, vy: 0, toque: 0 };
 const meiaTela = z => { const w = L / 2 / z; return [w, w * innerHeight / innerWidth]; };
@@ -343,6 +392,20 @@ async function telaCheia(v) {
 }
 const ROTULO = canvas.getAttribute('aria-label');
 $('tela').onclick = () => telaCheia(!V.on);
+// impressão: cada página é desenhada em 300 dpi, com o relevo e o brilho, em folhas A5 deitadas
+let imprimindo = false;
+$('imprimir').onclick = async () => {
+  if (imprimindo || !V.on) return; imprimindo = true; const guarda = { ...V }, luz = [lx, ly], pr = renderer.getPixelRatio(), folhas = [];
+  try {
+    renderer.setPixelRatio(1); renderer.setSize(2480, 1754, false); camera.aspect = L / A; vincos.forEach(v => { v.visible = false; }); lx = ly = 0;
+    V.x = 0; V.z = L / A * innerHeight / innerWidth;
+    for (let i = 0; i < 4; i++) { V.y = -A * (i + 0.5); desenha(); const f = new Image(); f.alt = ''; f.src = canvas.toDataURL('image/jpeg', 0.93); folhas.push(f); }
+  } finally { Object.assign(V, guarda); [lx, ly] = luz; vincos.forEach(v => { v.visible = true; }); renderer.setPixelRatio(pr); mede(); desenha(); }
+  await Promise.all(folhas.map(f => f.decode().catch(() => {}))); $('folhas').replaceChildren(...folhas);
+  let abriu = false; addEventListener('beforeprint', () => { abriu = true; }, { once: true });
+  try { window.print(); } catch (e) { /* bloqueado pela página que hospeda */ }
+  await pausa(900); imprimindo = false; if (!abriu) avisa('A impressão está bloqueada aqui. Abra o convite direto no navegador.');
+};
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) telaCheia(false); });
 
 /* ---------- estado e gestos ---------- */
@@ -508,7 +571,7 @@ function lente(el) {                         // mapa de desvio do tamanho exato 
   el.style.backdropFilter = `url(#${id}) saturate(1.7) brightness(1.06)`;
 }
 if (navigator.userAgentData?.brands.some(b => /Chromium/.test(b.brand))) {   // só o Chrome e parentes refratam; os outros ficam com o vidro fosco
-  const ro = new ResizeObserver(es => es.forEach(e => lente(e.target))); document.querySelectorAll('.barra .vidro, #tela').forEach(e => ro.observe(e));
+  const ro = new ResizeObserver(es => es.forEach(e => lente(e.target))); document.querySelectorAll('.barra .vidro, #tela, #imprimir').forEach(e => ro.observe(e));
 }
 
 /* ---------- presença e endereço ---------- */
@@ -538,8 +601,13 @@ function acompanhantes() {
   camposNome.forEach((c, i) => { c.disabled = i >= n; c.required = i < n; c.parentNode.hidden = i >= n; }); lugar.hidden = !n;
 }
 ficha.addEventListener('change', acompanhantes);
-ficha.addEventListener('input', e => e.target.setCustomValidity?.(''));
-const limpo = c => c.value.trim().replace(/\s+/g, ' ');
+// toda palavra do nome começa com maiúscula, sem atrapalhar o teclado nem mover o cursor
+const maiusculas = t => t.replace(/(^|[\s'’-])(\p{Ll})/gu, (_, a, b) => a + b.toLocaleUpperCase('pt-BR'));
+const ajeita = c => { const v = maiusculas(c.value); if (v === c.value) return; const [i, f] = [c.selectionStart, c.selectionEnd]; c.value = v; if (document.activeElement === c) c.setSelectionRange(i, f); };
+const ehNome = c => c === ficha.nome || camposNome.includes(c);
+ficha.addEventListener('input', e => { e.target.setCustomValidity?.(''); if (ehNome(e.target) && !e.isComposing) ajeita(e.target); });
+for (const t of ['compositionend', 'focusout']) ficha.addEventListener(t, e => { if (ehNome(e.target)) ajeita(e.target); });
+const limpo = c => maiusculas(c.value.trim().replace(/\s+/g, ' '));
 const completo = c => { const ok = limpo(c).split(' ').filter(p => /\p{L}{2}/u.test(p)).length > 1; c.setCustomValidity(ok ? '' : 'Escreva o nome e o sobrenome.'); if (!ok) c.reportValidity(); return ok; };
 ficha.addEventListener('submit', e => {
   e.preventDefault(); const vai = ficha.vai.value === 'sim', rec = ficha.recado.value.trim(), nome = limpo(ficha.nome), junto = camposNome.filter(c => !c.disabled);
@@ -578,8 +646,9 @@ function passo(dt) {
   if (alvoF || aberto < 0.02) fora += clamp(alvoF - fora, -dt / 3, dt / 3.4);
   const tr = (a, b) => suave(clamp((fora - a) / (b - a), 0, 1)), sobe = tr(0.24, 0.62), vem = tr(0.56, 1), abre = tr(0, 0.3);
   livre.value = vem;
-  aba.rotation.x = -0.0005 - Math.PI * 1.018 * abre; aba.position.z = 0.197 - 0.317 * abre;
-  const topo = Math.max(FUNDO + 0.03, aba.position.z + 0.045 * (1 - abre)); lombo.position.z = (FUNDO + topo) / 2; lombo.scale.z = (topo - FUNDO) / 2;
+  aba.rotation.x = -Math.PI * 1.02 * abre; aba.position.z = EIXO + (COSTAS + 0.004 - EIXO) * abre;
+  sombraAba.material.opacity = 0.55 * clamp(1 - abre * 9, 0, 1); sombraAba.visible = sombraAba.material.opacity > 0;
+  const topo = Math.max(COSTAS + 0.008, aba.position.z); lombo.position.z = (COSTAS + topo) / 2; lombo.scale.z = (topo - COSTAS) / 2;
   cartao.position.set(0, 9.6 * sobe, 0).applyEuler(cartao.rotation).multiplyScalar(1 - vem); cartao.position.z += Math.sin(Math.PI * vem) * 5;
   envelope.quaternion.setFromEuler(cartao.rotation).slerp(descansoQ, vem);
   envelope.position.set(0, -9 * sobe, 0).applyEuler(cartao.rotation).lerp(descansoP, vem); envelope.visible = !V.on && vem < 0.995;   // sai de cena quando o convite aparece

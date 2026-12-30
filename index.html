@@ -38,16 +38,18 @@ button.vidro:active{transform:scale(1.06)}
 .grupo button:active{background:rgba(255,255,255,.62)}
 @media(hover:hover){button.vidro:hover{background-color:rgba(255,255,255,.60)}.tinto.vidro:hover{background-color:rgba(124,32,48,.86)}.grupo button:hover{background:rgba(255,255,255,.45)}}
 #dica{margin:0;padding:8px 17px;transition:opacity .6s}
-#tela{position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;width:48px;padding:0;display:grid;place-items:center;transition:opacity .35s,transform .28s cubic-bezier(.3,1.7,.5,1)}
-#tela svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tela,#imprimir{position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;width:48px;padding:0;display:grid;place-items:center;transition:opacity .35s,transform .28s cubic-bezier(.3,1.7,.5,1)}
+#imprimir{right:72px}
+body:not(.tela) #imprimir,#folhas{display:none}
+#tela svg,#imprimir svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tela .sai,.tela #tela .entra{display:none}
 .tela #tela .sai{display:block}
 .usado #dica{display:none}
 .tela .grupo{display:none!important}
-.lendo .barra,.lendo #tela{opacity:0;pointer-events:none}
+.lendo .barra,.lendo #tela,.lendo #imprimir{opacity:0;pointer-events:none}
 .lendo .barra{transform:translateY(14px)}
 .lendo .barra button{pointer-events:none}
-.barra:focus-within:has(:focus-visible),#tela:focus-visible{opacity:1!important}
+.barra:focus-within:has(:focus-visible),#tela:focus-visible,#imprimir:focus-visible{opacity:1!important}
 #aviso{position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-6px);width:max-content;max-width:calc(100vw - 32px);margin:0;padding:11px 20px;border-radius:24px;text-align:center;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,transform .25s,visibility .25s}
 #aviso.ver{opacity:1;visibility:visible;transform:translate(-50%,0)}
 dialog{position:fixed!important;width:min(430px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:26px 24px 22px;border:0;border-radius:32px!important;background:rgba(255,250,243,.84)!important;-webkit-backdrop-filter:blur(28px) saturate(1.6)!important;backdrop-filter:blur(28px) saturate(1.6)!important}
@@ -81,6 +83,10 @@ textarea{resize:none;min-height:76px;display:block}
 @media(max-height:520px){.barra{flex-direction:row;justify-content:center;flex-wrap:wrap;padding-bottom:8px}}
 @media(prefers-reduced-transparency:reduce){.vidro{background:#fff8ee}.tinto{background:var(--vinho)}dialog{background:#fff8ee!important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@page{size:210mm 148.5mm;margin:0}
+@media print{html,body{position:static!important;height:auto!important;overflow:visible!important;background:#fff!important}
+  body>*{display:none!important}body>#folhas{display:block!important}
+  #folhas img{display:block;width:100vw;height:100vh;object-fit:contain;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}#folhas img+img{break-before:page}}
 </style>
 </head>
 <body>
@@ -91,6 +97,10 @@ textarea{resize:none;min-height:76px;display:block}
   <svg class="entra" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
   <svg class="sai" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
 </button>
+<button id="imprimir" class="vidro" aria-label="Imprimir" title="Imprimir">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v6.5H7zM17.5 11h.01"/></svg>
+</button>
+<div id="folhas" aria-hidden="true"></div>
 <p id="aviso" class="vidro" role="status"></p>
 <div class="barra">
   <p id="dica" class="vidro">Toque para abrir, arraste para girar.</p>
