@@ -14,7 +14,8 @@
 :root{color-scheme:light;--vinho:#4d1a21;--tinta:#2a1013;--luz:-45deg}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;overflow:hidden;background:linear-gradient(#aebfcb,#dcd9d2 56%,#8b9450 58%,#4f5c26);color:var(--vinho);font:16px/1.5 Baskerville,"Libre Baskerville",Georgia,serif;-webkit-user-select:none;user-select:none}
+html{background-color:#5f6b2b}
+body{margin:0;overflow:hidden;background:#b4c5d1 linear-gradient(#aebfcb,#dcd9d2 56%,#8b9450 58%,#4f5c26);color:var(--vinho);font:16px/1.5 Baskerville,"Libre Baskerville",Georgia,serif;-webkit-user-select:none;user-select:none}
 #cena{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-6px}
 #cena:active{cursor:grabbing}
 #cena:focus-visible,button:focus-visible{outline:2px solid var(--vinho)}
@@ -22,6 +23,11 @@ button:focus-visible{outline-offset:3px}
 .barra{position:fixed;inset:auto 0 0;padding:0 12px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;transition:opacity .35s,transform .35s}
 .barra>div{display:flex;gap:10px}
 [hidden]{display:none!important}
+/* o Safari pinta as barras dele com a cor destas tiras (precisam de 9px ou mais e de ficar à frente); o cartao.js as mantém na cor da borda da imagem */
+.borda{position:fixed;z-index:5;left:0;right:0;height:16px;pointer-events:none;display:none}
+#topo{top:0;background-color:#b4c5d1;-webkit-mask:linear-gradient(#000,transparent);mask:linear-gradient(#000,transparent)}
+#pe{bottom:0;background-color:#5f6b2b;-webkit-mask:linear-gradient(transparent,#000);mask:linear-gradient(transparent,#000)}
+@media(pointer:coarse){.borda{display:block}}
 /* vidro líquido: refrata o que está atrás, com um fio de luz na borda que gira com o reflexo do cartão (--luz) */
 .vidro{position:relative;isolation:isolate;border-radius:999px;color:var(--tinta);background:rgba(255,255,255,.46);
   -webkit-backdrop-filter:blur(9px) saturate(1.7) brightness(1.06);backdrop-filter:blur(9px) saturate(1.7) brightness(1.06);
@@ -57,6 +63,7 @@ dialog.vidro{position:fixed;width:min(400px,calc(100vw - 28px));max-height:calc(
   -webkit-backdrop-filter:blur(14px) contrast(.5) brightness(1.32) saturate(1.5);backdrop-filter:blur(14px) contrast(.5) brightness(1.32) saturate(1.5);
   box-shadow:0 24px 70px rgba(24,14,10,.34),0 2px 8px rgba(24,14,10,.14),inset 0 1px 2px rgba(255,255,255,.9),inset 0 -14px 24px -14px rgba(255,255,255,.7),inset 0 0 26px rgba(255,255,255,.22)}
 dialog.vidro::before{padding:1.6px;z-index:3}
+dialog:focus{outline:none}
 dialog::backdrop{background:rgba(30,16,12,.10)}
 dialog[open]{animation:surge .5s cubic-bezier(.25,1.45,.45,1)}
 @keyframes surge{from{transform:scale(.86) translateY(26px)}}
@@ -93,7 +100,8 @@ textarea{resize:none;min-height:76px;display:block}
 @media(hover:hover){.lista>:hover{background-color:rgba(255,255,255,.3)}}
 .lista>:focus-visible{outline:2px solid var(--vinho);outline-offset:-3px;border-radius:16px}
 .lista svg{flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#pdicas{margin:16px 2px 0}
+#pdicas,#dicaios{margin:16px 2px 0}
+#dicaios+#pdicas{margin-top:12px}
 #pronto{margin:0}
 #pronto a{color:inherit}
 #espera{position:fixed;inset:0;z-index:20;display:grid;place-content:center;background:#fff;transition:opacity .8s}
@@ -111,11 +119,13 @@ textarea{resize:none;min-height:76px;display:block}
 @page{size:A4 portrait;margin:0}
 @media print{html,body{position:static!important;height:auto!important;overflow:visible!important;background:#fff!important}
   body>*{display:none!important}body>#folhas{display:block!important}
-  #folhas img{display:block;width:100vw;height:100vh;object-fit:contain;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}#folhas img+img{break-before:page}}
+  #folhas img{display:block;width:100vw;height:100vh;object-fit:contain;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}#folhas img+img{break-before:page}
+  @supports(font:-apple-system-body){#folhas img{width:99.8%;height:auto}}}
 </style>
 </head>
 <body>
 <canvas id="cena" tabindex="0" role="img" aria-label="Envelope com o convite em 3D. Setas giram, Enter abre, mais e menos aproximam."></canvas>
+<div id="topo" class="borda"></div><div id="pe" class="borda"></div>
 <div id="espera" role="status" aria-label="Carregando"><img src="./img/carrega.webp" alt=""></div>
 <script>Promise.all([...document.querySelectorAll('#espera img')].map(i=>i.decode().catch(()=>{}))).then(()=>{const e=document.getElementById('espera');if(e){e.classList.add('ok');e.dataset.desde=performance.now()}})</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lentes"></defs></svg>
@@ -133,7 +143,7 @@ textarea{resize:none;min-height:76px;display:block}
   <div class="vidro grupo"><button id="abrir">Abrir envelope</button><button id="virar">Virar</button><button id="guardar" hidden>Guardar</button></div>
   <div id="info" hidden><button id="confirmar" class="vidro tinto">Confirmar presença</button><button id="endereco" class="vidro">Endereço</button></div>
 </div>
-<dialog id="lugar" class="vidro" aria-labelledby="lnome"><div class="rola">
+<dialog autofocus tabindex="-1" id="lugar" class="vidro" aria-labelledby="lnome"><div class="rola">
   <h2 id="lnome"></h2><p id="lrua"></p>
   <div class="lista">
     <a id="gmaps" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Google Maps</a>
@@ -144,16 +154,16 @@ textarea{resize:none;min-height:76px;display:block}
   </div>
 </div><button type="button" id="lfecha" class="vidro fecha" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
-<dialog id="papel" class="vidro" aria-labelledby="pptitulo"><div class="rola">
+<dialog autofocus tabindex="-1" id="papel" class="vidro" aria-labelledby="pptitulo"><div class="rola">
   <h2 id="pptitulo">Imprimir convite</h2><p>Uma folha A4, frente e verso. Dobre ao meio e ela vira o cartão.</p>
   <div class="lista">
     <button type="button" id="pimprime"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v6.5H7zM17.5 11h.01"/></svg>Imprimir</button>
     <button type="button" id="psalva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.800L12 15.300l4.500-4.500M4 17v2.500a1.500 1.500 0 0 0 1.500 1.500h13a1.500 1.500 0 0 0 1.500-1.500V17"/></svg>Salvar PDF</button>
   </div>
-  <p id="pdicas"><b>Na impressora, escolha:</b><br>A4, colorido, qualidade alta<br>Frente e verso, virando na borda curta<br>Escala 100% e sem margens<br>Papel fosco de 180 a 250 g</p>
+  <p id="dicaios" hidden>No iPhone, toque em Imprimir aqui e escolha Imprimir de novo na lista que abrir.</p><p id="pdicas"><b>Na impressora, escolha:</b><br>A4, colorido, qualidade alta<br>Frente e verso, virando na borda curta<br>Escala 100% e sem margens<br>Papel fosco de 180 a 250 g</p>
 </div><button type="button" id="pfecha" class="vidro fecha" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
-<dialog id="presenca" class="vidro" aria-labelledby="ptitulo"><div class="rola">
+<dialog autofocus tabindex="-1" id="presenca" class="vidro" aria-labelledby="ptitulo"><div class="rola">
   <h2 id="ptitulo">Confirmar presença</h2>
   <p>Colação de grau em 17 de março de 2027, às 19h. A resposta vai só para o Ricardo, pelo WhatsApp.</p>
   <form id="ficha">

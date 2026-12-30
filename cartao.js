@@ -394,7 +394,8 @@ async function telaCheia(v) {
 const ROTULO = canvas.getAttribute('aria-label');
 $('tela').onclick = () => telaCheia(!V.on);
 // impressão: a mesma folha A4 do convite de papel. Fora: turma (de cabeça para baixo) e capa. Dentro: solenidades e mensagem.
-let folhasA4 = null;
+let folhasA4 = null, pdfPronto = null;
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), NOMEPDF = 'Convite de formatura - Ricardo.pdf';
 const emBlob = c => new Promise((ok, erro) => c.toBlob(b => b ? ok(b) : erro(new Error('sem imagem')), 'image/jpeg', 0.95));
 async function preparaFolhas() {
   const w = toque ? 2480 : 3508, h = Math.round(w * A / L), guarda = { ...V }, luz = [lx, ly], pr = renderer.getPixelRatio(), rolo = [ang, angS];   // 300 dpi no celular, 424 no computador
@@ -429,17 +430,22 @@ async function montaPDF(jpg, w, h) {         // PDF de duas páginas A4 que já 
 const botoesPapel = v => { $('pimprime').disabled = $('psalva').disabled = !v; };
 $('imprimir').onclick = () => {
   if (!V.on) return; $('papel').showModal(); if (folhasA4) return;
-  botoesPapel(false); setTimeout(() => { folhasA4 = preparaFolhas(); folhasA4.then(() => botoesPapel(true), () => { folhasA4 = null; botoesPapel(true); $('papel').close(); avisa('Não deu para preparar as folhas. Tente de novo.'); }); }, 60);
+  botoesPapel(false); setTimeout(() => { folhasA4 = preparaFolhas(); folhasA4.then(p => { pdfPronto = p; botoesPapel(true); }, () => { folhasA4 = null; botoesPapel(true); $('papel').close(); avisa('Não deu para preparar as folhas. Tente de novo.'); }); }, 60);
 };
 $('pfecha').onclick = () => $('papel').close();
 $('papel').addEventListener('click', e => { if (e.target === $('papel')) $('papel').close(); });
+$('dicaios').hidden = !iOS;
 $('pimprime').onclick = () => {               // o menu continua aberto depois, para salvar o PDF
+  if (iOS && pdfPronto) {                    // o Safari do iPhone põe margem e rodapé na página; o PDF sai inteiro
+    const arq = new File([pdfPronto], NOMEPDF, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [arq] })) { navigator.share({ files: [arq] }).catch(() => {}); return; }
+  }
   let abriu = false; addEventListener('beforeprint', () => { abriu = true; }, { once: true });
   try { window.print(); } catch (e) { /* bloqueado pela página que hospeda */ }
   setTimeout(() => { if (!abriu) { $('papel').close(); avisa('A impressão está bloqueada aqui. Salve o PDF e imprima por ele.'); } }, 1200);
 };
 $('psalva').onclick = async () => {
-  const pdf = await folhasA4, nome = 'Convite de formatura - Ricardo.pdf'; if (!pdf) return;
+  const pdf = await folhasA4, nome = NOMEPDF; if (!pdf) return;
   const baixa = await window.claude?.use?.('downloads').catch(() => null);
   if (baixa) { try { await baixa.save({ filename: nome, data: pdf }); } catch (e) { /* a pessoa desistiu */ } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(pdf); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -731,10 +737,17 @@ function quadro(t) {
   let dt = Math.min(0.05, (t - ant) / 1000 || 0.016); ant = t;
   const n = Math.ceil(dt / 0.008); for (let i = 0; i < n; i++) passo(dt / n);
   if (Math.abs(vAng) + Math.abs(vG) + Math.abs(vA) > 0.02) acorda(0.6);
-  desenha();
+  desenha(); pintaBordas(t);
 }
 let luzAnt = -45;
 const tampa = () => { const h = meiaTela(V.z)[1]; return V.z >= 0.999 && V.y + h < 0 && V.y - h > -4 * A; };
+// no celular, as barras do Safari acompanham a cor das bordas da imagem
+const conta = document.createElement('canvas'); conta.width = 48; conta.height = 2; const gota = conta.getContext('2d', { willReadFrequently: true }); let vezCor = 0, corAnt = [];
+function pintaBordas(t) {
+  if (!toque || t < vezCor) return; vezCor = t + 160; const w = canvas.width, h = canvas.height, f = Math.max(2, h >> 7);
+  gota.drawImage(canvas, 0, 0, w, f, 0, 0, 48, 1); gota.drawImage(canvas, 0, h - f, w, f, 0, 1, 48, 1); const d = gota.getImageData(0, 0, 48, 2).data;
+  ['topo', 'pe'].forEach((id, i) => { const c = [0, 1, 2].map(k => Array.from({ length: 48 }, (_, x) => d[(i * 48 + x) * 4 + k]).sort((a, b) => a - b)[24]); if (corAnt[i] && c.every((v, k) => Math.abs(v - corAnt[i][k]) < 5)) return; corAnt[i] = c; $(id).style.backgroundColor = `rgb(${c.join()})`; });
+}
 function desenha() {
   dobraPapel();
   const ab = V.on ? 1 : suave(clamp((aberto - 0.3) / 0.7, 0, 1));
