@@ -1,0 +1,630 @@
+import * as THREE from 'three';
+
+// Medidas em centímetros: A5 deitado, dobra no lado de cima.
+const L = 21, A = 14.85, ESP = 0.045, SEG = 28;
+const EL = 22.4, EA = 15.8, ALT = 12.9;                 // envelope
+const OLIVA = 0x5c5e39, FOIL = 0xd9dbdf;   // metal do envelope: prata (o dourado era 0xf1bd70)
+const ZAP = '';                // WhatsApp que recebe as confirmações, só números com 55 e DDD. Vazio: a pessoa escolhe o contato
+const ENDERECO = '';
+const $ = id => document.getElementById(id);
+const canvas = $('cena');
+const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const toque = matchMedia('(pointer:coarse)').matches;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const suave = t => t * t * (3 - 2 * t);
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+} catch (e) {
+  document.body.classList.add('sem3d');
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.autoClear = false;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const cena = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(26, 1, 1, 400);
+
+/* ---------- estúdio de luz: é isto que o ouro reflete ---------- */
+{
+  const s = new THREE.Scene();
+  const esfera = new THREE.SphereGeometry(50, 32, 16), tom = [], alto = new THREE.Color(0.46, 0.47, 0.49), baixo = new THREE.Color(0.27, 0.28, 0.14), cor = new THREE.Color();
+  for (let i = 0; i < esfera.attributes.position.count; i++) cor.lerpColors(baixo, alto, clamp(esfera.attributes.position.getY(i) / 24 + 0.5, 0, 1)).toArray(tom, i * 3);
+  esfera.setAttribute('color', new THREE.Float32BufferAttribute(tom, 3));   // céu em cima, capim embaixo
+  s.add(new THREE.Mesh(esfera, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  // [azimute, altura, largura, comprimento, inclinação, força]
+  const paineis = [
+    [-62, 25, 14, 46, 12, 7], [-27, 8, 5, 60, 24, 6], [-9, 34, 9, 40, 24, 7],
+    [15, -8, 4, 60, 24, 4.5], [38, 22, 10, 50, 20, 7], [75, 5, 16, 50, 0, 5],
+    [0, 82, 50, 50, 0, 4.5], [180, 20, 40, 30, 0, 4], [-120, 10, 14, 50, 10, 5], [125, 10, 14, 50, -10, 5]
+  ];
+  const escuros = [[-44, -5, 10, 60, 20], [3, 4, 9, 70, 24], [26, 10, 8, 70, 22]];
+  const poe = ([az, al, w, h, inc], cor) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: cor, side: THREE.DoubleSide }));
+    m.position.setFromSphericalCoords(40, THREE.MathUtils.degToRad(90 - al), THREE.MathUtils.degToRad(az));
+    m.lookAt(0, 0, 0); m.rotateZ(THREE.MathUtils.degToRad(inc)); s.add(m);
+  };
+  paineis.forEach(p => poe(p, new THREE.Color(1, 0.95, 0.88).multiplyScalar(p[5])));
+  escuros.forEach(p => poe(p, new THREE.Color(0.05, 0.04, 0.04)));
+  const pm = new THREE.PMREMGenerator(renderer);
+  cena.environment = pm.fromScene(s, 0.012, 1, 100).texture;
+}
+cena.environmentIntensity = 0.62;
+
+const sol = new THREE.DirectionalLight(0xfff7ee, 1.8);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+Object.assign(sol.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 5, far: 120 });
+sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.03; sol.shadow.radius = 5;
+cena.add(sol, sol.target);
+
+/* ---------- fundo: campo de arroz ao vento, um pouco desfocado ---------- */
+const cenaFundo = new THREE.Scene(), camFundo = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const fundo = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, toneMapped: false,
+  uniforms: { foto: { value: null }, filme: { value: null }, mv: { value: 0 }, prof: { value: null }, t: { value: 0 }, rato: { value: new THREE.Vector2() }, esc: { value: new THREE.Vector2(1, 1) }, zoom: { value: 1 }, foco: { value: 0.5 } },
+  vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
+  fragmentShader: `varying vec2 v; uniform sampler2D foto,filme,prof; uniform float t,zoom,foco,mv; uniform vec2 rato,esc;
+    void main(){
+      vec2 u=(v-.5)*esc/zoom+vec2(foco,.5);
+      float d=texture2D(prof,u,2.).r; u+=rato*vec2(.018,.008)*(d+.05);
+      float w=sin(u.x*30.+t*1.25+sin(u.y*17.+t*.6)*1.4)+.45*sin(u.x*77.-t*2.0+u.y*25.);
+      vec2 s=u+vec2(w*(.55+.45*sin(t*.43+u.x*4.))*smoothstep(.20,.60,d)*.0019,0.);
+      gl_FragColor=vec4(mix(texture2D(foto,s).rgb,texture2D(filme,u).rgb,mv),1.);
+    }`
+});
+cenaFundo.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fundo)); cenaFundo.children[0].frustumCulled = false;
+let filme = null;
+async function vento() {                     // sem o vídeo, a foto ondula pelo próprio desenho
+  if (calmo) return;
+  const v = document.createElement('video'), src = window.IMAGENS?.vento ?? './img/vento.mp4';
+  Object.assign(v, { muted: true, loop: true, playsInline: true }); v.setAttribute('playsinline', '');
+  v.src = src; if (window.IMAGENS?.vento || !location.protocol.startsWith('file')) try { v.src = URL.createObjectURL(await (await fetch(src)).blob()); } catch { v.src = src; }
+  v.addEventListener('playing', () => {
+    const tx = new THREE.VideoTexture(v); tx.generateMipmaps = false; tx.minFilter = THREE.LinearFilter; fundo.uniforms.filme.value = tx; filme = v;
+  }, { once: true });
+  const toca = () => v.play().catch(() => {}); toca(); addEventListener('click', toca, { once: true });
+}
+
+/* ---------- texturas ---------- */
+const nomes = ['capa', 'capa-relevo', 'solenidades', 'solenidades-relevo', 'ricardo', 'ricardo-relevo',
+  'pessoas', 'pessoas-relevo', 'turma', 'fibra', 'sombra', 'emblema', 'emblema-relevo', 'forro', 'campo', 'campo-prof'];
+const T = {};
+let prontas = 0;
+async function carrega(n) {
+  const im = new Image();
+  im.src = window.IMAGENS?.[n] ?? `./img/${n}.webp`;
+  await im.decode();
+  let fonte = im;
+  if (toque && im.width > 2048) {          // celulares: menos memória de vídeo
+    fonte = document.createElement('canvas');
+    fonte.width = 2048; fonte.height = Math.round(im.height * 2048 / im.width);
+    fonte.getContext('2d').drawImage(im, 0, 0, fonte.width, fonte.height);
+  }
+  const t = T[n] = new THREE.Texture(fonte);
+  if (!/relevo|fibra|sombra|campo/.test(n)) t.colorSpace = THREE.SRGBColorSpace;
+  if (/fibra/.test(n)) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  t.needsUpdate = true;
+  $('espera').textContent = `Preparando o convite… ${++prontas} de ${nomes.length}`;
+}
+
+/* ---------- material: papel com fibra + metal em relevo ---------- */
+const livre = { value: 0 };                  // o envelope em descanso não recebe a sombra do cartão
+function papel(nome, { foil = null, rFoil = 0.2, rPapel = 0.86, fibra = 0.3, cor = null, brilho = 1, relevo = nome + '-relevo', rep = [7, 4.95], ...resto } = {}) {
+  const m = new THREE.MeshStandardMaterial({ map: T[nome], ...resto });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, {
+      relevo: { value: T[relevo] }, corPapel: { value: new THREE.Color(cor ?? 0) }, rep: { value: new THREE.Vector2(...rep) }, fibraT: { value: T.fibra },
+      fibra: { value: fibra }, rFoil: { value: rFoil }, rPapel: { value: rPapel },
+      corFoil: { value: new THREE.Color(foil ?? 0) }
+    });
+    if (cor !== null || nome === 'forro') {
+      s.uniforms.livre = livre;
+      s.fragmentShader = 'uniform float livre;\n' + s.fragmentShader.replace('#include <lights_fragment_begin>',
+        THREE.ShaderChunk.lights_fragment_begin.replace(/(getShadow\( directionalShadowMap.*\)) : 1\.0/, 'mix( $1, 1.0, livre ) : 1.0'));
+    }
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D relevo, fibraT; uniform float fibra, rFoil, rPapel; uniform vec3 corFoil, corPapel; uniform vec2 rep;
+        mat3 base(vec3 eye, vec3 N, vec2 uv){
+          vec3 q0=dFdx(eye), q1=dFdy(eye); vec2 s0=dFdx(uv), s1=dFdy(uv);
+          vec3 a=cross(q1,N), b=cross(N,q0);
+          vec3 Tn=a*s0.x+b*s1.x, Bn=a*s0.y+b*s1.y;
+          float d=max(dot(Tn,Tn),dot(Bn,Bn)); float k=d==0.?0.:inversesqrt(d);
+          return mat3(Tn*k,Bn*k,N);
+        }`)
+      .replace('#include <map_fragment>', cor !== null ? 'diffuseColor.rgb=corPapel;' : 'diffuseColor*=texture2D(map,vMapUv,-.8);')
+      .replace('#include <roughnessmap_fragment>', `
+        vec4 rv=texture2D(relevo,vMapUv); vec4 fb=texture2D(fibraT,vMapUv*rep);
+        float metal=rv.b, liso=${nome === 'pessoas' ? 'min(1.,rv.b*2.)' : 'rv.b'};
+        ${foil !== null ? 'diffuseColor.rgb=mix(diffuseColor.rgb,corFoil,metal);' : ''}
+        diffuseColor.rgb*=1.+(fb.b-.5)*fibra*.35*(1.-liso);
+        float roughnessFactor=mix(rPapel,rFoil,liso);`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.specularColor*=mix(${brilho.toFixed(2)},1.,metal);`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metal;')
+      .replace('#include <normal_fragment_maps>', `
+        vec2 inc=(rv.xy*255.-128.)/127.;
+        inc+=(fb.xy*2.-1.)*fibra*(1.-liso*.96);
+        normal=normalize(base(-vViewPosition,normal,vMapUv)*vec3(inc,sqrt(max(.04,1.-dot(inc,inc)))));`);
+  };
+  m.customProgramCacheKey = () => `${nome === 'pessoas'}|${brilho}|${foil !== null}|${cor !== null}|${nome === 'forro'}`;
+  return m;
+}
+
+/* ---------- cartão ---------- */
+const cartao = new THREE.Group();           // gira com o arrasto
+const livro = new THREE.Group();            // origem na dobra
+const capa = new THREE.Group();             // folha que abre
+cartao.add(livro); livro.add(capa); cena.add(cartao);
+capa.position.z = ESP / 2 + 0.01;
+let geoCapa, pessoas, sombraP, pingente, saia;
+
+function folha(frente, verso, giraVerso) {
+  const g = new THREE.BoxGeometry(L, A, ESP, 1, SEG, 1);
+  g.translate(0, -A / 2, 0);
+  if (giraVerso) {                          // o verso da capa é lido depois de virar para cima
+    const uv = g.attributes.uv, n = g.attributes.normal;
+    for (let i = 0; i < uv.count; i++) if (n.getZ(i) < -0.5) uv.setXY(i, 1 - uv.getX(i), 1 - uv.getY(i));
+  }
+  const borda = new THREE.MeshStandardMaterial({ color: 0xe9dccb, roughness: 0.9 });
+  const m = new THREE.Mesh(g, [borda, borda, borda, borda, frente, verso]);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+
+let flex = 0, flexAplicado = 0, posBase;
+function dobraPapel() {                     // o papel arqueia enquanto se move
+  if (Math.abs(flex - flexAplicado) < 1e-4) return;
+  flexAplicado = flex;
+  const p = geoCapa.attributes.position, n = geoCapa.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const y = posBase[i * 3 + 1], z = posBase[i * 3 + 2], s = y / A;
+    p.setZ(i, z + flex * s * s);
+    if (Math.abs(n.getZ(i)) > 0.3) {
+      const d = 2 * flex * s / A, k = Math.sign(n.getZ(i)) / Math.hypot(1, d);
+      n.setXYZ(i, 0, -d * k, k);
+    }
+  }
+  p.needsUpdate = n.needsUpdate = true;
+}
+
+function fazPingente() {
+  const fio = new THREE.MeshStandardMaterial({ color: 0xf0b860, metalness: 0.92, roughness: 0.3 });
+  const g = new THREE.Group();
+  const cabeca = new THREE.Mesh(new THREE.LatheGeometry(
+    [[0.02, 0.02], [0.1, 0], [0.14, -0.06], [0.145, -0.2], [0.12, -0.27], [0.15, -0.3], [0.15, -0.37], [0.12, -0.4], [0.13, -0.46]]
+      .map(p => new THREE.Vector2(...p)).reverse(), 28), fio);
+  g.add(cabeca);
+  for (const y of [-0.24, -0.335, -0.42]) {
+    const a = new THREE.Mesh(new THREE.TorusGeometry(0.138, 0.018, 8, 28), fio);
+    a.rotation.x = Math.PI / 2; a.position.y = y; g.add(a);
+  }
+  saia = new THREE.Group(); saia.position.y = -0.42;
+  const n = 64, geo = new THREE.CylinderGeometry(0.0105, 0.014, 1, 6, 1); geo.translate(0, -0.5, 0);
+  const fios = new THREE.InstancedMesh(geo, fio, n), o = new THREE.Object3D();
+  for (let i = 0; i < n; i++) {
+    const t = i * 2.39996, r = Math.sqrt((i + 0.5) / n);
+    o.position.set(Math.cos(t) * r * 0.12, 0, Math.sin(t) * r * 0.12);
+    o.rotation.set(-Math.sin(t) * r * 0.09, 0, Math.cos(t) * r * 0.105);
+    o.scale.set(1, 1.82 + Math.sin(i * 7.3) * 0.035, 1); o.updateMatrix(); fios.setMatrixAt(i, o.matrix);
+  }
+  fios.frustumCulled = false; saia.add(fios); g.add(saia);
+  g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  g.position.set((937 / 990 - 0.5) * L, (0.5 - 519 / 700) * A, 0);
+  return g;
+}
+
+const dentro = new THREE.Group();           // face de dentro da capa, já na orientação de leitura
+dentro.rotation.x = Math.PI; dentro.position.set(0, -A / 2, -ESP / 2);
+
+function monta() {
+  const M = {
+    capa: papel('capa', { foil: 0xa8a4a2, rFoil: 0.17, fibra: 0.26 }), solenidades: papel('solenidades', { rFoil: 0.17, fibra: 0.26 }),
+    ricardo: papel('ricardo', { rFoil: 0.17, fibra: 0.14, rPapel: 0.8 }),
+    // foto da turma em papel brilhante, colada no cartão
+    turma: papel('turma', { relevo: 'neutro', rPapel: 0.25, fibra: 0.015, brilho: 1.5 }),
+    pessoas: papel('pessoas', { transparent: true, rFoil: 0.24, rPapel: 0.62, fibra: 0, alphaTest: 0.02 })
+  };
+  const f = folha(M.capa, M.solenidades, true);
+  geoCapa = f.geometry; posBase = geoCapa.attributes.position.array.slice();
+  capa.add(f, dentro);
+  const b = folha(M.ricardo, M.turma, false);
+  b.position.z = -ESP / 2; livro.add(b);
+
+  const plano = new THREE.PlaneGeometry(L, A);
+  sombraP = new THREE.Mesh(plano, new THREE.MeshBasicMaterial({
+    color: 0x2a1210, alphaMap: T.sombra, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  pessoas = new THREE.Mesh(plano, M.pessoas);
+  pessoas.receiveShadow = true; pessoas.renderOrder = 2; sombraP.renderOrder = 1;
+  sombraP.position.set(0, -A / 2, 0.006); pessoas.position.set(0, -A / 2, 0.012);
+  livro.add(sombraP, pessoas);
+  pingente = fazPingente(); dentro.add(pingente); montaTira(M, plano);
+}
+
+/* ---------- envelope ---------- */
+const envelope = new THREE.Group(), aba = new THREE.Group();
+cena.add(envelope); envelope.add(aba); aba.position.y = EA / 2;
+function forma(pts, raio) {                  // polígono com cantos arredondados
+  const s = new THREE.Shape(), n = pts.length, v = i => new THREE.Vector2(...pts[(i + n) % n]);
+  for (let i = 0; i < n; i++) {
+    const r = pts[i][2] ?? raio, a = v(i - 1).sub(v(i)).normalize().multiplyScalar(r).add(v(i)), b = v(i + 1).sub(v(i)).normalize().multiplyScalar(r).add(v(i));
+    i ? s.lineTo(a.x, a.y) : s.moveTo(a.x, a.y); s.quadraticCurveTo(v(i).x, v(i).y, b.x, b.y);
+  }
+  s.closePath(); return s;
+}
+function uvEnvelope(g, dy = 0) {
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / EL + 0.5, (p.getY(i) + dy) / EA + 0.5);
+  return g;
+}
+function montaEnvelope() {
+  const neutro = T.neutro = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1); neutro.needsUpdate = true;
+  const oliva = papel('capa', { cor: OLIVA, relevo: 'neutro', fibra: 0.24 });
+  const quina = new THREE.MeshStandardMaterial({ color: 0x74764c, roughness: 0.9 });
+  const forro = lado => papel('forro', { side: lado, relevo: 'neutro', fibra: 0.1, rPapel: 0.8 });
+  const frente = papel('capa', { cor: OLIVA, foil: FOIL, rFoil: 0.17, fibra: 0.24 });
+  const poe = (pai, geo, mat, z) => { const m = new THREE.Mesh(geo, mat); m.position.z = z; m.castShadow = m.receiveShadow = true; pai.add(m); return m; };
+  const x = EL / 2, y = EA / 2, corpo = (pts, r) => uvEnvelope(new THREE.ExtrudeGeometry(forma(pts, r), { depth: 0.022, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 10 }));
+  // painel da frente (com a logo) e forro de dentro
+  poe(envelope, new THREE.BoxGeometry(EL, EA, 0.03), [quina, quina, quina, quina, oliva, frente], -0.13);
+  const M = 0.74, dentroG = new THREE.PlaneGeometry(EL - 2 * M, EA - 0.1); uvForro(dentroG, false); poe(envelope, dentroG, forro(THREE.FrontSide), -0.108).castShadow = false;
+  // abas laterais e de baixo formam o bolso
+  for (const s of [-1, 1]) poe(envelope, corpo([[s * x, y, 0.1], [s * 3.6, y - 6.3, 0.2], [s * 3.2, -3, 0.2], [s * x, -y, 0.1]], 0.1), [oliva, quina], 0.09);
+  poe(envelope, corpo([[-x, -y, 0.1], [x, -y, 0.1], [x, -y + 3.3, 0.1], [4.1, y - 6.3, 0.9], [-4.1, y - 6.3, 0.9], [-x, -y + 3.3, 0.1]], 0.1), [oliva, quina], 0.135);
+  // aba de cima, com o medalhão
+  const pontos = d => [[-x + d, 0, 0.05], [x - d, 0, 0.05], [x - d, -3.1, 0.6], [0, -ALT + d * 1.35, 1.7], [-x + d, -3.1, 0.6]];
+  const ga = new THREE.ExtrudeGeometry(forma(pontos(0), 0.1), { depth: 0.022, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 16 });
+  poe(aba, uvEnvelope(ga, y), [oliva, quina], 0);
+  const gf = new THREE.ShapeGeometry(forma(pontos(M), 0.1), 16); uvForro(gf, true); poe(aba, gf, forro(THREE.BackSide), -0.014).castShadow = false;
+  const h = 7, med = poe(aba, new THREE.PlaneGeometry(h * 1314 / 1736, h), papel('emblema', { transparent: true, foil: FOIL, rFoil: 0.27, fibra: 0.2, rep: [1.77, 2.35] }), 0.036);
+  med.position.y = -5.25; med.castShadow = false;
+}
+function uvForro(g, aba) {                    // uma pintura só: aba aberta em cima, fundo do envelope embaixo
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / EL + 0.5, (aba ? EA - p.getY(i) : p.getY(i) + EA / 2) / (EA + ALT));
+}
+
+/* ---------- tela cheia: as quatro páginas em uma tira contínua ---------- */
+const tira = new THREE.Group(); tira.visible = false; cena.add(tira);
+let pagSol;
+function montaTira(M, plano) {
+  ['capa', 'solenidades', 'ricardo', 'turma'].forEach((n, i) => {
+    const p = new THREE.Mesh(plano, M[n]); p.position.y = -A * (i + 0.5); p.receiveShadow = true; tira.add(p);
+    if (n === 'solenidades') pagSol = p;
+    if (n === 'ricardo') { const g = new THREE.Mesh(plano, M.pessoas), s = new THREE.Mesh(plano, sombraP.material); g.receiveShadow = true; s.position.z = 0.006; g.position.z = 0.432; s.renderOrder = 1; g.renderOrder = 2; p.add(s, g); }
+  });
+  // vinco entre as páginas: a mesma sombra suave de uma dobra de papel
+  const c = document.createElement('canvas'); c.width = 1; c.height = 64; const x = c.getContext('2d'), d = x.createLinearGradient(0, 0, 0, 64);
+  [[0, 0], [0.38, 0.1], [0.5, 0.42], [0.53, 0.12], [1, 0]].forEach(([k, a]) => d.addColorStop(k, `rgba(38,10,14,${a})`)); x.fillStyle = d; x.fillRect(0, 0, 1, 64);
+  const m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }); m.map.colorSpace = THREE.SRGBColorSpace;
+  for (const i of [1, 2, 3]) { const v = new THREE.Mesh(new THREE.PlaneGeometry(L, 1.5), m); v.position.set(0, -A * i, 0.02); v.renderOrder = 3; tira.add(v); }
+}
+const V = { on: false, z: 1, zA: 1, x: 0, y: 0, xA: 0, yA: 0, vx: 0, vy: 0, toque: 0 };
+const meiaTela = z => { const w = L / 2 / z; return [w, w * innerHeight / innerWidth]; };
+const zMin = () => Math.min(1, innerHeight / innerWidth * L / A);   // afasta até a página caber inteira
+function prende() {                          // limites da rolagem
+  const [w, h] = meiaTela(V.zA), px1 = 2 * h / innerHeight;   // folga para os botões não cobrirem o texto
+  V.xA = clamp(V.xA, -Math.max(0, L / 2 - w), Math.max(0, L / 2 - w));
+  V.yA = 4 * A <= 2 * h ? -2 * A : clamp(V.yA, -4 * A + h - 74 * px1, -h + 70 * px1);
+}
+function zoomTela(x, y, f) {
+  const [w0, h0] = meiaTela(V.zA), z = clamp(V.zA * f, zMin(), 6), [w, h] = meiaTela(z);
+  V.xA += x * (w0 - w); V.yA += y * (h0 - h); V.zA = z; prende(); acorda();
+}
+function rola(dx, dy) {                      // em pixels da tela
+  const [w, h] = meiaTela(V.zA); V.xA += dx * 2 * w / innerWidth; V.yA -= dy * 2 * h / innerHeight; prende(); acorda();
+  if (Math.abs(dy) > 1) document.body.classList.toggle('lendo', dy > 0 && V.yA > -4 * A + h + 1);
+}
+const pausa = ms => new Promise(r => setTimeout(r, ms));
+async function telaCheia(v) {
+  if (V.on === v) return;
+  V.on = v; document.body.classList.toggle('tela', v); document.body.classList.remove('lendo');
+  $('tela').title = v ? 'Fechar tela cheia' : 'Tela cheia'; $('tela').setAttribute('aria-label', $('tela').title);
+  canvas.setAttribute('aria-label', v ? 'Convite em tela cheia. Setas rolam as páginas, mais e menos aproximam, Esc fecha.' : ROTULO);
+  if (v) document.documentElement.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  canvas.style.opacity = 0; await pausa(calmo ? 0 : 230); if (V.on !== v) return;
+  dedos.clear(); modo = null; segurando = false;
+  tira.visible = v; cartao.visible = !v; (v ? pagSol : dentro).add(pingente);
+  if (v) { V.zA = 1; V.xA = V.vx = V.vy = 0; const pag = !naFrente() ? 3 : alvoA > 0.5 ? 1 : 0; V.yA = -A * pag - meiaTela(1)[1] * (1 - 140 / innerHeight); prende(); V.x = V.xA; V.y = V.yA; V.z = 1; }
+  acorda(3); await pausa(60); canvas.style.opacity = 1; canvas.focus({ preventScroll: true });
+}
+const ROTULO = canvas.getAttribute('aria-label');
+$('tela').onclick = () => telaCheia(!V.on);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) telaCheia(false); });
+
+/* ---------- estado e gestos ---------- */
+const REPOUSO = { giro: -0.3, inc: 0.14 }, LEITURA = { giro: -0.12, inc: -0.1 };
+let giro = calmo ? REPOUSO.giro : -1.25, inc = REPOUSO.inc, vG = 0, vI = 0, alvo = { ...REPOUSO };
+let aberto = 0, vA = 0, alvoA = 0, segurando = false;
+let fora = 0, alvoF = 0;                    // 0 = guardado no envelope, 1 = cartão na mão
+let zoom = 1, zAlvo = 1, px = 0, py = 0, pxA = 0, pyA = 0;
+let lx = 0, ly = 0, lxA = 0, lyA = 0;       // posição da luz, segue o cursor
+let ang = 0, vAng = 0, angS = 0, vAngS = 0; // pingente e franja
+let acordado = 0, meiaAlt = 10, meiaLarg = 10;
+const acorda = (s = 2.5) => { acordado = Math.max(acordado, performance.now() + s * 1000); };
+const usado = () => document.body.classList.add('usado');
+const naFrente = () => Math.cos(giro) > 0;
+
+function semZoom() { zAlvo = 1; pxA = pyA = 0; }
+function rotulo() {
+  $('abrir').textContent = !alvoF ? 'Abrir envelope' : alvoA > 0.5 ? 'Fechar cartão' : 'Abrir cartão';
+  $('guardar').hidden = $('info').hidden = $('tela').hidden = !alvoF;
+}
+function envelopa(v) {                       // tira ou guarda o cartão
+  alvoF = v ? 1 : 0; alvoA = 0; const volta = Math.round(giro / (2 * Math.PI)) * 2 * Math.PI;
+  alvo = { giro: volta + (v ? -0.16 : REPOUSO.giro), inc: 0.06 }; semZoom(); rotulo(); usado(); acorda(6);
+}
+function alterna(v = alvoA < 0.5) {
+  if (!alvoF) return envelopa(true);
+  alvoA = v ? 1 : 0; const volta = Math.round(giro / (2 * Math.PI)) * 2 * Math.PI;
+  const p = v ? LEITURA : REPOUSO; alvo = { giro: volta + p.giro, inc: p.inc };
+  semZoom(); rotulo(); usado(); acorda(4);
+}
+function vira() {
+  const k = Math.round((giro - REPOUSO.giro) / Math.PI) + 1;
+  alvo = { giro: k * Math.PI + (alvoA ? LEITURA.giro : REPOUSO.giro), inc: 0.06 };
+  semZoom(); usado(); acorda(4);
+}
+$('abrir').onclick = () => alterna();
+$('virar').onclick = vira;
+$('guardar').onclick = () => { envelopa(false); $('abrir').focus({ preventScroll: true }); };
+
+const raio = new THREE.Raycaster(), v2 = new THREE.Vector2();
+const ndc = e => v2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+const acerta = e => { raio.setFromCamera(ndc(e), camera); return raio.intersectObjects([livro, envelope], true)[0]; };
+function zoomEm(x, y, f) {                  // aproxima mantendo o ponto sob o dedo
+  const z = clamp(zAlvo * f, 1, 5), wx = pxA + x * meiaLarg / zAlvo, wy = pyA + y * meiaAlt / zAlvo;
+  pxA = wx - x * meiaLarg / z; pyA = wy - y * meiaAlt / z; zAlvo = z; limita(); usado(); acorda();
+}
+function limita() {
+  const h = A * (0.5 + aberto / 2) + 1;
+  pxA = zAlvo <= 1.001 ? 0 : clamp(pxA, -L / 2, L / 2); pyA = zAlvo <= 1.001 ? 0 : clamp(pyA, -h, h);
+}
+
+const dedos = new Map(); let modo = null, andou = 0, pinca = 0, naCapa = false;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId); dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  acorda();
+  if (V.on) { andou = dedos.size > 1 ? 99 : 0; pinca = 0; V.vx = V.vy = 0; return; }
+  if (dedos.size === 2) { modo = 'pinca'; pinca = 0; segurando = false; return; }
+  andou = 0; const h = acerta(e); naCapa = !!h;
+  // a borda solta da capa abre com a mão; o resto do cartão gira
+  const noLivro = h && livro.worldToLocal(h.point.clone());
+  const borda = h && fora > 0.95 && noLivro.z > -1.5 && naFrente() && zAlvo < 1.2 && (aberto < 0.5 ? noLivro.y < -A * 0.76 : noLivro.y > A * 0.78);
+  modo = borda ? 'folha' : zAlvo > 1.2 ? 'mover' : 'girar';
+  if (modo === 'folha') segurando = true;
+  vG = vI = 0;
+});
+canvas.addEventListener('pointermove', e => {
+  if (!inclinado) { lxA = e.clientX / innerWidth * 2 - 1; lyA = 1 - e.clientY / innerHeight * 2; } acorda();
+  const d = dedos.get(e.pointerId); if (!d) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
+  andou += Math.hypot(dx, dy);
+  if (V.on) {
+    if (dedos.size === 2) {
+      const [a, b] = [...dedos.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinca) zoomTela((a.x + b.x) / innerWidth - 1, 1 - (a.y + b.y) / innerHeight, dist / pinca);
+      pinca = dist; rola(-dx / 2, -dy / 2);
+    } else if (andou >= 6) { const k = 0.35, dtm = Math.max(4, e.timeStamp - (V.te ?? 0)); rola(-dx, -dy); V.vx += (-dx / dtm * 1000 - V.vx) * k; V.vy += (-dy / dtm * 1000 - V.vy) * k; }
+    V.te = e.timeStamp; return;
+  }
+  if (modo === 'pinca' && dedos.size === 2) {
+    const [a, b] = [...dedos.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+    const mx = (a.x + b.x) / innerWidth - 1, my = 1 - (a.y + b.y) / innerHeight;
+    if (pinca) zoomEm(mx, my, dist / pinca);
+    pinca = dist; pxA -= dx / innerWidth * meiaLarg / zAlvo; pyA += dy / innerHeight * meiaAlt / zAlvo; limita(); return;
+  }
+  if (andou < 6) return;
+  usado();
+  if (modo === 'folha') { alvoA = clamp(alvoA - dy / innerHeight * meiaAlt / A * 0.95, 0, 1); }
+  else if (modo === 'mover') { pxA -= dx / innerWidth * 2 * meiaLarg / zAlvo; pyA += dy / innerHeight * 2 * meiaAlt / zAlvo; limita(); }
+  else if (modo === 'girar') {
+    const k = 3.6 / Math.min(innerWidth, 900);
+    alvo.giro += dx * k; alvo.inc = clamp(alvo.inc + dy * k, -1.25, 1.25);
+  }
+});
+function solta(e) {
+  if (!dedos.delete(e.pointerId)) return;
+  if (V.on) {
+    pinca = 0; if (dedos.size || andou >= 6 && e.timeStamp - V.te > 60) V.vx = V.vy = 0;
+    if (e.type === 'pointerup' && andou < 6) {   // dois toques aproximam ou afastam
+      document.body.classList.remove('lendo');
+      if (e.timeStamp - V.toque < 330) { zoomTela(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, V.zA > 1.3 ? 1 / V.zA : 2.4); V.toque = 0; } else V.toque = e.timeStamp;
+    }
+    acorda(2); return;
+  }
+  if (dedos.size) { modo = null; return; }
+  if (segurando) {
+    segurando = false;
+    if (andou >= 6) { const v = alvoA + vA * 0.12 > 0.5; alterna(v); }
+  }
+  if (e.type === 'pointerup' && andou < 6 && naCapa && modo !== 'pinca' && modo !== null) alterna();
+  modo = null; acorda(3);
+}
+canvas.addEventListener('pointerup', solta); canvas.addEventListener('pointercancel', solta);
+addEventListener('wheel', e => {               // na janela toda: os botões não travam a rolagem
+  if ($('presenca').open) return;
+  e.preventDefault(); const n = ndc(e);
+  if (V.on) { V.vx = V.vy = 0; const u = e.deltaMode ? 30 : 1; return e.ctrlKey || e.metaKey ? zoomTela(n.x, n.y, Math.exp(-e.deltaY * u * 0.01)) : rola(e.deltaX * u, e.deltaY * u); }
+  zoomEm(n.x, n.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022)));
+}, { passive: false });
+canvas.addEventListener('keydown', e => {
+  if (V.on) {
+    const p = innerHeight * 0.8, r = { ArrowDown: [0, 90], ArrowUp: [0, -90], ArrowLeft: [-90, 0], ArrowRight: [90, 0], PageDown: [0, p], ' ': [0, p], PageUp: [0, -p], Home: [0, -1e5], End: [0, 1e5] }[e.key];
+    if (r) rola(...r); else if (/^[+=-]$/.test(e.key)) zoomTela(0, 0, e.key === '-' ? 0.8 : 1.25); else return;
+    return e.preventDefault();
+  }
+  const k = { ArrowLeft: [-0.25, 0], ArrowRight: [0.25, 0], ArrowUp: [0, -0.2], ArrowDown: [0, 0.2] }[e.key];
+  if (k) { alvo.giro += k[0]; alvo.inc = clamp(alvo.inc + k[1], -1.25, 1.25); usado(); }
+  else if (e.key === 'Enter' || e.key === ' ') alterna();
+  else if (e.key === '+' || e.key === '=') zoomEm(0, 0, 1.25);
+  else if (e.key === '-') zoomEm(0, 0, 0.8);
+  else return;
+  e.preventDefault(); acorda(3);
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && V.on && !$('presenca').open) telaCheia(false); });
+// inclinação do aparelho: a luz corre pelo ouro e pelo brilho das fotos conforme a mão
+let inclinado = false, b0 = null, g0 = null;
+function inclinacao(e) {
+  if (e.gamma == null || e.beta == null || calmo) return;
+  const a = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180, dif = (x, y) => ((x - y + 540) % 360) - 180;
+  if (Math.abs(e.beta) > 80 && b0 !== null) { g0 = e.gamma; }               // aparelho em pé: gama salta, então recomeça dali
+  b0 ??= e.beta; g0 ??= e.gamma; const b = dif(e.beta, b0), g = dif(e.gamma, g0);
+  b0 += b * 0.004; g0 += g * 0.004;                                        // volta devagar ao centro na posição em que a pessoa segura
+  inclinado = true; lxA = clamp((g * Math.cos(a) + b * Math.sin(a)) / 22, -1.6, 1.6); lyA = clamp((b * Math.cos(a) - g * Math.sin(a)) / 22, -1.6, 1.6); acorda(0.5);
+}
+addEventListener('deviceorientation', inclinacao);
+addEventListener('click', async () => {      // o iPhone (e a página do Claude) pedem licença no primeiro toque
+  if (calmo || !toque) return;
+  try { await window.DeviceOrientationEvent?.requestPermission?.(); } catch { /* sem licença, a luz segue o dedo */ }
+  try { if (window.claude?.use) await (await window.claude.use('permissions'))?.request(['motion']); } catch { /* idem */ }
+}, { once: true });
+
+/* ---------- botões de vidro: a borda curva desvia a imagem de trás, como uma lente ---------- */
+function lente(el) {                         // mapa de desvio do tamanho exato do botão
+  const w = el.offsetWidth, h = el.offsetHeight, id = 'lente-' + (el.id || 'grupo'); if (!w || el.dataset.lente === w + 'x' + h) return;
+  el.dataset.lente = w + 'x' + h;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), r = Math.min(h / 2, 32), faixa = Math.min(r, 17);
+  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) {
+    const px = i + 0.5 - w / 2, py = j + 0.5 - h / 2, qx = Math.max(0, Math.abs(px) - w / 2 + r), qy = Math.max(0, Math.abs(py) - h / 2 + r), d = Math.hypot(qx, qy) || 1;
+    const f = clamp(1 - (r - d) / faixa, 0, 1) ** 2.2;
+    im.data[k] = 128 - 127 * f * Math.sign(px) * qx / d; im.data[k + 1] = 128 - 127 * f * Math.sign(py) * qy / d; im.data[k + 2] = 128; im.data[k + 3] = 255;
+  }
+  x.putImageData(im, 0, 0); document.getElementById(id)?.remove();
+  $('lentes').insertAdjacentHTML('beforeend', `<filter id="${id}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feImage href="${c.toDataURL()}" x="0" y="0" width="${w}" height="${h}" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="3.2" result="b"/><feDisplacementMap in="b" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter>`);
+  el.style.backdropFilter = `url(#${id}) saturate(1.7) brightness(1.06)`;
+}
+if (navigator.userAgentData?.brands.some(b => /Chromium/.test(b.brand))) {   // só o Chrome e parentes refratam; os outros ficam com o vidro fosco
+  const ro = new ResizeObserver(es => es.forEach(e => lente(e.target))); document.querySelectorAll('.barra .vidro, #tela').forEach(e => ro.observe(e));
+}
+
+/* ---------- presença e endereço ---------- */
+let sumiu;
+function avisa(t) { const a = $('aviso'); a.textContent = t; a.classList.add('ver'); clearTimeout(sumiu); sumiu = setTimeout(() => a.classList.remove('ver'), 3200); }
+async function copia(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch {
+    const c = document.createElement('textarea'); c.value = t; c.style.cssText = 'position:fixed;opacity:0'; document.body.append(c); c.select();
+    const ok = document.execCommand('copy'); c.remove(); return ok;
+  }
+}
+$('endereco').hidden = !ENDERECO;
+$('endereco').onclick = async () => avisa(await copia(ENDERECO) ? 'Endereço copiado' : ENDERECO);
+const ficha = $('ficha');
+$('confirmar').onclick = () => { $('pronto').hidden = true; $('presenca').showModal(); };
+$('cancelar').onclick = () => $('presenca').close();
+$('presenca').addEventListener('click', e => { if (e.target === $('presenca')) $('presenca').close(); });
+ficha.addEventListener('change', () => { $('quantos').hidden = ficha.vai.value !== 'sim'; });
+ficha.addEventListener('submit', e => {
+  e.preventDefault(); const vai = ficha.vai.value === 'sim', n = +ficha.pessoas.value, rec = ficha.recado.value.trim(), nome = ficha.nome.value.trim();
+  if (!nome) { ficha.nome.value = ''; ficha.nome.reportValidity(); return; }
+  const m = [`Oi, Ricardo! Aqui é ${nome}.`, vai ? `Confirmo minha presença na sua colação de grau, em 17 de março de 2027, às 19h. ${n > 1 ? `Seremos ${n} pessoas, contando comigo.` : 'Vou eu.'}` : 'Não vou conseguir ir à sua colação de grau em 17 de março de 2027.', rec].filter(Boolean).join('\n\n');
+  const url = `https://wa.me/${ZAP}?text=${encodeURIComponent(m)}`;
+  $('pronto').hidden = false; $('pronto').firstChild.data = ZAP ? 'Agora toque em enviar no WhatsApp para o Ricardo receber. ' : 'Escolha o Ricardo nos seus contatos e toque em enviar. ';
+  $('denovo').href = url; window.open(url, '_blank', 'noopener');
+});
+
+function mede() {
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (V.on) prende(); acorda();
+}
+addEventListener('resize', mede);
+
+/* ---------- movimento ---------- */
+const descansoP = new THREE.Vector3(-3, -56, -8), descansoQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, -0.12, 0.16));
+const q = new THREE.Quaternion(), grav = new THREE.Vector3(), pivo = new THREE.Vector3(), pAnt = new THREE.Vector3(), vAnt = new THREE.Vector3(), acel = new THREE.Vector3();
+function passo(dt) {
+  // molas do giro
+  const mola = (x, v, a, k, c) => v + ((a - x) * k - v * c) * dt;
+  vG = mola(giro, vG, alvo.giro, 70, 13); giro += vG * dt;
+  vI = mola(inc, vI, alvo.inc, 70, 13); inc += vI * dt;
+  // abertura da capa
+  const kA = segurando ? 160 : 17, cA = segurando ? 24 : 7.4;
+  vA = mola(aberto, vA, fora > 0.86 ? alvoA : 0, kA, cA); aberto += vA * dt;
+  if (aberto < 0) { aberto = 0; vA = Math.max(0, vA); } if (aberto > 1) { aberto = 1; vA = Math.min(0, vA); }
+  flex += (clamp(-vA * 1.5, -2.2, 2.2) * Math.sin(Math.PI * aberto) - flex) * Math.min(1, dt * 9);
+  const s = Math.min(1, dt * 8);
+  lx += (lxA - lx) * s; ly += (lyA - ly) * s; zoom += (zAlvo - zoom) * s * 1.3; px += (pxA - px) * s * 1.3; py += (pyA - py) * s * 1.3;
+
+  cartao.rotation.set(inc + ly * -0.05, giro + lx * 0.07, 0, 'XYZ');
+  livro.position.y = A / 2 * (1 - aberto);
+  // envelope: a aba abre, o cartão sobe, vem para a frente e o envelope recua
+  if (alvoF || aberto < 0.02) fora += clamp(alvoF - fora, -dt / 3, dt / 3.4);
+  const tr = (a, b) => suave(clamp((fora - a) / (b - a), 0, 1)), sobe = tr(0.24, 0.62), vem = tr(0.56, 1), abre = tr(0, 0.3);
+  livre.value = vem;
+  aba.rotation.x = -0.028 - Math.PI * 1.01 * abre; aba.position.z = 0.19 - 0.31 * abre;
+  cartao.position.set(0, 9.6 * sobe, 0).applyEuler(cartao.rotation).multiplyScalar(1 - vem); cartao.position.z += Math.sin(Math.PI * vem) * 5;
+  envelope.quaternion.setFromEuler(cartao.rotation).slerp(descansoQ, vem);
+  envelope.position.set(0, -9 * sobe, 0).applyEuler(cartao.rotation).lerp(descansoP, vem); envelope.visible = !V.on && vem < 0.995;   // sai de cena quando o convite aparece
+  capa.rotation.x = -Math.PI * 0.968 * aberto;
+  livro.updateWorldMatrix(true, true);
+
+  // tela cheia: rolagem com inércia
+  if (V.on) {
+    if (!dedos.size && Math.abs(V.vx) + Math.abs(V.vy) > 8) { const [w, h] = meiaTela(V.zA); V.xA += V.vx * dt * 2 * w / innerWidth; V.yA -= V.vy * dt * 2 * h / innerHeight; const y = V.yA; prende(); if (y !== V.yA) V.vy = 0; const f = Math.exp(-dt * 2.6); V.vx *= f; V.vy *= f; acorda(0.4); }
+    const k = Math.min(1, dt * (dedos.size ? 40 : 14)); V.x += (V.xA - V.x) * k; V.y += (V.yA - V.y) * k; V.z += (V.zA - V.z) * k;
+  }
+
+  // pingente: pêndulo no plano do papel, puxado pela gravidade e pelo movimento da mão
+  pingente.parent.getWorldQuaternion(q).invert(); pingente.getWorldPosition(pivo);
+  const vx = pivo.clone().sub(pAnt).divideScalar(dt); acel.copy(vx).sub(vAnt).divideScalar(dt).clampLength(0, 900);
+  pAnt.copy(pivo); vAnt.copy(vx);
+  const rolo = inclinado ? lx * 0.4 : 0; grav.set(260 * Math.sin(rolo), -260 * Math.cos(rolo), 0).addScaledVector(acel, -0.55).applyQuaternion(q);
+  const solto = V.on ? 1 : suave(clamp((aberto - 0.45) / 0.4, 0, 1)); grav.multiplyScalar(solto);
+  vAng += ((grav.x * Math.cos(ang) + grav.y * Math.sin(ang)) / 2.6 - ang * 160 * (1 - solto) - vAng * 1.5) * dt;
+  ang += vAng * dt; if (Math.abs(ang) > 1.35) { ang = Math.sign(ang) * 1.35; vAng *= -0.25; }
+  vAngS += ((ang - angS) * 190 - vAngS * 9) * dt; angS += vAngS * dt;
+}
+let ant = 0, intro = false, par = 0;
+function quadro(t) {
+  requestAnimationFrame(quadro);
+  if (fundo.uniforms.mv.value < 1 && filme) { fundo.uniforms.mv.value = Math.min(1, fundo.uniforms.mv.value + 0.02); }
+  if (t > acordado && V.on && tampa()) { ant = t; return; }              // páginas cobrem o campo: nada muda
+  if (t > acordado && intro && (calmo || par++ % 2)) { if (calmo) ant = t; return; }   // parado: só o vento, a meia taxa
+  intro = true;
+  let dt = Math.min(0.05, (t - ant) / 1000 || 0.016); ant = t;
+  const n = Math.ceil(dt / 0.008); for (let i = 0; i < n; i++) passo(dt / n);
+  if (Math.abs(vAng) + Math.abs(vG) + Math.abs(vA) > 0.02) acorda(0.6);
+  desenha();
+}
+let luzAnt = -45;
+const tampa = () => { const h = meiaTela(V.z)[1]; return V.z >= 0.999 && V.y + h < 0 && V.y - h > -4 * A; };
+function desenha() {
+  dobraPapel();
+  const ab = V.on ? 1 : suave(clamp((aberto - 0.3) / 0.7, 0, 1));
+  pingente.rotation.z = ang; saia.rotation.z = angS - ang;
+  pingente.scale.z = 0.12 + 0.75 * ab; pingente.position.z = 0.03 + 0.13 * ab - (V.on ? 0 : flex) * (0.5 + pingente.position.y / A) ** 2;
+  pingente.visible = V.on || aberto > 0.04;
+  pessoas.position.z = 0.012 + 0.42 * ab;
+  T.sombra.offset.set(-0.009 * ab, 0.016 * ab); sombraP.material.opacity = 0.42 * ab;
+
+  // enquadramento: cabe fechado e aberto em qualquer tela
+  const mix = THREE.MathUtils.lerp, faixa = (a, b) => suave(clamp((fora - a) / (b - a), 0, 1)), baixo = innerHeight < 520;
+  const envAlt = mix(EA / 2 * (baixo ? 1.2 : 1.55), 19, faixa(0.12, 0.45)), cartAlt = A * (1 + aberto) / 2 * (baixo ? 1.1 : 1.2) + 1.4, v = faixa(0.6, 1);
+  meiaAlt = Math.max(mix(envAlt, cartAlt, v), mix(EL / 2 * 1.12, L / 2 * 1.13, v) / camera.aspect); meiaLarg = meiaAlt * camera.aspect;
+  const dist = meiaAlt / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.position.set(px, py - (baixo ? 1 : meiaAlt * 0.09) / Math.max(1, zoom), dist / zoom + 1); camera.lookAt(camera.position.x, camera.position.y, 0);
+  if (V.on) { const h = meiaTela(V.z)[1]; camera.position.set(V.x, V.y, h / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))); camera.lookAt(V.x, V.y, 0); }
+  camera.updateProjectionMatrix();
+
+  sol.position.set(-16 + lx * 20, 24 + ly * 12, 36); 
+  const luz = Math.round(-45 + lx * 75 + ly * 25); if (luz !== luzAnt) document.documentElement.style.setProperty('--luz', (luzAnt = luz) + 'deg');
+  const refl = inclinado ? 1.7 : 1; cena.environmentRotation.set(ly * 0.3 * refl, -lx * 0.55 * refl, 0);
+  fundo.uniforms.t.value = calmo ? 0 : performance.now() / 1000; fundo.uniforms.rato.value.set(lx, ly); fundo.uniforms.zoom.value = 1.07 + (zoom - 1) * 0.12;
+  const af = T.campo.image.width / T.campo.image.height; fundo.uniforms.esc.value.set(Math.min(1, camera.aspect / af), Math.min(1, af / camera.aspect)); fundo.uniforms.foco.value = 0.5 - 0.2 * clamp((1.2 - camera.aspect) / 0.6, 0, 1);
+  renderer.render(cenaFundo, camFundo); renderer.clearDepth(); renderer.render(cena, camera);
+}
+
+try {
+  await Promise.all(nomes.map(carrega));
+  T['campo-prof'].generateMipmaps = true; fundo.uniforms.foto.value = T.campo; fundo.uniforms.prof.value = T['campo-prof'];
+  montaEnvelope(); monta(); mede(); rotulo();
+  document.body.dataset.pronto = '1';
+  $('espera').style.opacity = 0; acorda(5); requestAnimationFrame(quadro); vento();
+} catch (e) {
+  console.error(e); document.body.classList.add('sem3d');
+}

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Convite de formatura do Ricardo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville&display=swap">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Colação de grau em Odontologia. Toque para abrir o convite.">
+<meta property="og:type" content="website"><meta property="og:title" content="Convite de formatura do Ricardo"><meta property="og:description" content="Colação de grau em Odontologia. Toque para abrir o convite.">
+<meta property="og:url" content="https://77rmhnmnkm-bit.github.io/convite-ricardo/"><meta property="og:image" content="https://77rmhnmnkm-bit.github.io/convite-ricardo/img/previa.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{color-scheme:light;--vinho:#4d1a21;--tinta:#2a1013;--luz:-45deg}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:linear-gradient(#aebfcb,#dcd9d2 56%,#8b9450 58%,#4f5c26);color:var(--vinho);font:16px/1.5 Baskerville,"Libre Baskerville",Georgia,serif;-webkit-user-select:none;user-select:none}
+#cena{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-6px}
+#cena:active{cursor:grabbing}
+#cena:focus-visible,button:focus-visible{outline:2px solid var(--vinho)}
+button:focus-visible{outline-offset:3px}
+.barra{position:fixed;inset:auto 0 0;padding:0 12px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;transition:opacity .35s,transform .35s}
+.barra>div{display:flex;gap:10px}
+[hidden]{display:none!important}
+/* vidro líquido: refrata o que está atrás, com um fio de luz na borda que gira com o reflexo do cartão (--luz) */
+.vidro{position:relative;isolation:isolate;border-radius:999px;color:var(--tinta);background:rgba(255,255,255,.46);
+  -webkit-backdrop-filter:blur(9px) saturate(1.7) brightness(1.06);backdrop-filter:blur(9px) saturate(1.7) brightness(1.06);
+  box-shadow:0 8px 26px rgba(24,14,10,.20),0 1px 3px rgba(24,14,10,.14),inset 0 1px 2px rgba(255,255,255,.75),inset 0 -7px 12px -7px rgba(255,255,255,.6),inset 0 0 14px rgba(255,255,255,.16)}
+.vidro::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;padding:1.3px;pointer-events:none;
+  background:conic-gradient(from var(--luz),#fff,rgba(255,255,255,.35) 13%,rgba(255,255,255,.12) 27%,rgba(255,255,255,.3) 38%,rgba(255,255,255,.95) 50%,rgba(255,255,255,.3) 62%,rgba(255,255,255,.12) 75%,rgba(255,255,255,.35) 88%,#fff);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.tinto{color:#fff;background:rgba(104,24,38,.80);box-shadow:0 8px 26px rgba(50,8,16,.28),inset 0 1px 2px rgba(255,220,220,.5),inset 0 -8px 14px -7px rgba(255,150,160,.42)}
+button,.vidro{font:500 16px/1.25 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;letter-spacing:-.01em}
+button{pointer-events:auto;min-height:48px;padding:0 20px;white-space:nowrap;border:0;border-radius:999px;color:var(--tinta);background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .28s cubic-bezier(.3,1.7,.5,1),background-color .2s}
+button.vidro:active{transform:scale(1.06)}
+.grupo{padding:4px}
+.grupo button{min-height:40px;padding:0 16px}
+.grupo button:active{background:rgba(255,255,255,.62)}
+@media(hover:hover){button.vidro:hover{background-color:rgba(255,255,255,.60)}.tinto.vidro:hover{background-color:rgba(124,32,48,.86)}.grupo button:hover{background:rgba(255,255,255,.45)}}
+#dica{margin:0;padding:8px 17px;transition:opacity .6s}
+#tela{position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;width:48px;padding:0;display:grid;place-items:center;transition:opacity .35s,transform .28s cubic-bezier(.3,1.7,.5,1)}
+#tela svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tela .sai,.tela #tela .entra{display:none}
+.tela #tela .sai{display:block}
+.usado #dica{display:none}
+.tela .grupo{display:none!important}
+.lendo .barra,.lendo #tela{opacity:0;pointer-events:none}
+.lendo .barra{transform:translateY(14px)}
+.lendo .barra button{pointer-events:none}
+.barra:focus-within:has(:focus-visible),#tela:focus-visible{opacity:1!important}
+#aviso{position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-6px);width:max-content;max-width:calc(100vw - 32px);margin:0;padding:11px 20px;border-radius:24px;text-align:center;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,transform .25s,visibility .25s}
+#aviso.ver{opacity:1;visibility:visible;transform:translate(-50%,0)}
+dialog{position:fixed!important;width:min(430px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:26px 24px 22px;border:0;border-radius:32px!important;background:rgba(255,250,243,.84)!important;-webkit-backdrop-filter:blur(28px) saturate(1.6)!important;backdrop-filter:blur(28px) saturate(1.6)!important}
+dialog::before{position:absolute}
+dialog::backdrop{background:rgba(30,16,12,.34)}
+dialog h2{margin:0 0 4px;font-size:24px;font-weight:650;line-height:1.2;letter-spacing:-.02em}
+dialog p{margin:0 0 18px;line-height:1.4}
+form{display:grid;gap:16px}
+label,legend{display:block;padding:0;margin:0 0 6px;font-weight:500}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+input[type=text],select,textarea{width:100%;min-height:48px;padding:11px 15px;border:1px solid rgba(70,30,34,.34);border-radius:16px;background:rgba(255,255,255,.72);color:var(--tinta);font:inherit;font-weight:400}
+select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232a1013' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:20px}
+textarea{resize:none;min-height:76px;display:block}
+:is(input,select,textarea):focus-visible{outline:2px solid var(--vinho);outline-offset:1px}
+.vai{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:rgba(70,30,34,.13)}
+.vai label{position:relative;margin:0}
+.vai input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.vai span{display:grid;place-items:center;min-height:42px;padding:4px 8px;border-radius:999px;text-align:center}
+.vai input:checked+span{background:#fff;box-shadow:0 2px 8px rgba(40,16,16,.18)}
+.vai input:focus-visible+span{outline:2px solid var(--vinho);outline-offset:1px}
+.acoes{display:flex;gap:8px}
+.acoes [type=submit]{flex:1}
+#pronto{margin:0}
+#pronto a{color:inherit}
+#espera{position:fixed;inset:0;display:grid;place-content:center;transition:opacity .7s;pointer-events:none}
+#texto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sem3d #texto{position:static;width:auto;height:100%;overflow:auto;clip-path:none;max-width:62ch;margin:auto;padding:32px 20px;user-select:text;-webkit-user-select:text}
+.sem3d canvas,.sem3d .barra,.sem3d #espera{display:none}
+@media(max-width:400px){.barra button{font-size:15px;padding:0 17px}.grupo button{padding:0 14px}.acoes button{padding:0 16px}}
+@media(max-height:520px){.barra{flex-direction:row;justify-content:center;flex-wrap:wrap;padding-bottom:8px}}
+@media(prefers-reduced-transparency:reduce){.vidro{background:#fff8ee}.tinto{background:var(--vinho)}dialog{background:#fff8ee!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cena" tabindex="0" role="img" aria-label="Envelope com o convite em 3D. Setas giram, Enter abre, mais e menos aproximam."></canvas>
+<div id="espera">Preparando o convite…</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lentes"></defs></svg>
+<button id="tela" class="vidro" hidden aria-label="Tela cheia" title="Tela cheia">
+  <svg class="entra" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
+  <svg class="sai" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</button>
+<p id="aviso" class="vidro" role="status"></p>
+<div class="barra">
+  <p id="dica" class="vidro">Toque para abrir, arraste para girar.</p>
+  <div class="vidro grupo"><button id="abrir">Abrir envelope</button><button id="virar">Virar</button><button id="guardar" hidden>Guardar</button></div>
+  <div id="info" hidden><button id="confirmar" class="vidro tinto">Confirmar presença</button><button id="endereco" class="vidro">Copiar endereço</button></div>
+</div>
+<dialog id="presenca" class="vidro" aria-labelledby="ptitulo">
+  <h2 id="ptitulo">Confirmar presença</h2>
+  <p>Colação de grau em 17 de março de 2027, às 19h. A resposta vai só para o Ricardo, pelo WhatsApp.</p>
+  <form id="ficha">
+    <div><label for="nome">Seu nome</label><input type="text" id="nome" name="nome" autocomplete="name" maxlength="80" required></div>
+    <fieldset><legend>Você vai?</legend><div class="vai">
+      <label><input type="radio" name="vai" value="sim" checked><span>Vou</span></label>
+      <label><input type="radio" name="vai" value="nao"><span>Não vou poder ir</span></label></div></fieldset>
+    <div id="quantos"><label for="pessoas">Quantas pessoas, contando você</label><select id="pessoas" name="pessoas"><option>1<option>2<option>3<option>4<option>5<option>6</select></div>
+    <div><label for="recado">Recado para o Ricardo, se quiser</label><textarea id="recado" name="recado" maxlength="400"></textarea></div>
+    <p id="pronto" role="status" hidden>Agora toque em enviar no WhatsApp. <a id="denovo" target="_blank" rel="noopener">Abrir o WhatsApp de novo</a></p>
+    <div class="acoes"><button type="submit" class="vidro tinto">Enviar pelo WhatsApp</button><button type="button" id="cancelar" class="vidro">Fechar</button></div>
+  </form>
+</dialog>
+<article id="texto">
+  <h1>Convite de formatura de Ricardo Augusto</h1>
+  <p>Os formandos do curso de Odontologia da UNDB, turma 2026.2, sentem-se honrados em convidá-los para a solenidade de sua formatura.</p>
+  <p>Colação de grau: 17 de março de 2027, às 19h.</p>
+  <p>Na clínica, aprendi que o cuidado começa antes de qualquer procedimento. Começa quando a gente puxa uma cadeira, escuta com atenção e dá ao outro tempo para dizer o que o trouxe até ali.</p>
+  <p>Hoje, em meio a tantos sorrisos, procuro os mesmos rostos que encontrei nos dias em que ainda não havia nada a celebrar. Aos meus amigos e ao meu amor, que fizeram da presença uma forma de cuidado, esta conquista também pertence a vocês.</p>
+  <p>À minha família, agradeço por ter me proporcionado as condições necessárias para realizar este sonho.</p>
+  <p>Aos meus professores, agradeço o rigor e a generosidade com que me ensinaram. Aos colegas, agradeço as dúvidas divididas e as risadas entre um atendimento e outro.</p>
+  <p>A cada paciente que confiou em mim enquanto eu aprendia, o meu muito obrigado. Quero levar para toda a vida a responsabilidade de merecer essa confiança.</p>
+</article>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+<script type="module" src="./cartao.js"></script>
+</body>
+</html>
