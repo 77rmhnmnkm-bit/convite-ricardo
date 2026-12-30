@@ -6,6 +6,7 @@ const EL = 22.4, EA = 15.8, ALT = 12.9;                 // envelope
 const OLIVA = 0x5c5e39, FOIL = 0xd9dbdf;   // metal do envelope: prata (o dourado era 0xf1bd70)
 const ZAP = '';                // WhatsApp que recebe as confirmações, só números com 55 e DDD. Vazio: a pessoa escolhe o contato
 const ENDERECO = '';
+const PONTO = '';    // latitude e longitude do local, para Waze, Apple Mapas e Uber
 const $ = id => document.getElementById(id);
 const canvas = $('cena');
 const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -309,7 +310,7 @@ function montaEnvelope() {
   const poe = (pai, geo, mat) => { const m = new THREE.Mesh(geo, Array.isArray(mat) || !geo.groups.length ? mat : [mat]); m.castShadow = m.receiveShadow = true; pai.add(m); return m; };
   const x = EL / 2, y = EA / 2, corte = (pts, r, bisel, dy = 0) => uvEnvelope(new THREE.ExtrudeGeometry(forma(pts, r), { depth: 0.014, bevelEnabled: true, bevelSize: bisel, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 16 }), dy);
   // costas e forro de dentro
-  const c0 = uvEnvelope(new THREE.PlaneGeometry(EL, EA)).rotateY(Math.PI); poe(envelope, molda(c0, -0.14), oliva);
+  const c0 = uvEnvelope(new THREE.PlaneGeometry(EL, EA)).rotateY(Math.PI); poe(envelope, molda(c0, -0.14), papel('capa', { cor: OLIVA, foil: FOIL, rFoil: 0.17, fibra: 0.24 }));
   const M = 0.74, dentroG = new THREE.PlaneGeometry(EL - 2 * M, EA - 0.1); uvForro(dentroG, false); poe(envelope, molda(dentroG, -0.118), forro(THREE.FrontSide)).castShadow = false;
   const c1 = uvEnvelope(new THREE.PlaneGeometry(EL, EA)); poe(envelope, molda(c1, -0.124), oliva);
   // abas laterais e de baixo formam o bolso
@@ -363,18 +364,20 @@ function montaTira(M, plano) {
 }
 const V = { on: false, z: 1, zA: 1, x: 0, y: 0, xA: 0, yA: 0, vx: 0, vy: 0, toque: 0 };
 const meiaTela = z => { const w = L / 2 / z; return [w, w * innerHeight / innerWidth]; };
-const zMin = () => Math.min(1, innerHeight / innerWidth * L / A);   // afasta até a página caber inteira
-function prende() {                          // limites da rolagem
-  const [w, h] = meiaTela(V.zA), px1 = 2 * h / innerHeight;   // folga para os botões não cobrirem o texto
-  V.xA = clamp(V.xA, -Math.max(0, L / 2 - w), Math.max(0, L / 2 - w));
-  V.yA = 4 * A <= 2 * h ? -2 * A : clamp(V.yA, -4 * A + h - 74 * px1, -h + 70 * px1);
+const zMin = () => Math.max(1.002, innerHeight / innerWidth * L / (4 * A));   // a página sempre cobre a tela
+function seguraTela(x, y, z) {                   // o fundo nunca aparece: nem antes da primeira página, nem depois da última
+  const [w, h] = meiaTela(z), fx = Math.max(0, L / 2 - w), fy = Math.max(0, 2 * A - h - 0.02); return [clamp(x, -fx, fx), clamp(y, -2 * A - fy, -2 * A + fy)];
+}
+function prende() { [V.xA, V.yA] = seguraTela(V.xA, V.yA, V.zA); }
+function primeira() {                        // abre na capa, centralizada
+  V.zA = V.z = zMin(); V.xA = V.vx = V.vy = 0; V.yA = -A / 2; V.mexeu = false; prende(); V.x = V.xA; V.y = V.yA;
 }
 function zoomTela(x, y, f) {
-  const [w0, h0] = meiaTela(V.zA), z = clamp(V.zA * f, zMin(), 6), [w, h] = meiaTela(z);
+  const [w0, h0] = meiaTela(V.zA), z = clamp(V.zA * f, zMin(), 6), [w, h] = meiaTela(z); V.mexeu = true;
   V.xA += x * (w0 - w); V.yA += y * (h0 - h); V.zA = z; prende(); acorda();
 }
 function rola(dx, dy) {                      // em pixels da tela
-  const [w, h] = meiaTela(V.zA); V.xA += dx * 2 * w / innerWidth; V.yA -= dy * 2 * h / innerHeight; prende(); acorda();
+  const [w, h] = meiaTela(V.zA); V.mexeu = true; V.xA += dx * 2 * w / innerWidth; V.yA -= dy * 2 * h / innerHeight; prende(); acorda();
   if (Math.abs(dy) > 1) document.body.classList.toggle('lendo', dy > 0 && V.yA > -4 * A + h + 1);
 }
 const pausa = ms => new Promise(r => setTimeout(r, ms));
@@ -387,7 +390,7 @@ async function telaCheia(v) {
   canvas.style.opacity = 0; await pausa(calmo ? 0 : 230); if (V.on !== v) return;
   dedos.clear(); modo = null; segurando = false;
   tira.visible = v; cartao.visible = !v; (v ? pagSol : dentro).add(pingente);
-  if (v) { V.zA = 1; V.xA = V.vx = V.vy = 0; const pag = !naFrente() ? 3 : alvoA > 0.5 ? 1 : 0; V.yA = -A * pag - meiaTela(1)[1] * (1 - 140 / innerHeight); prende(); V.x = V.xA; V.y = V.yA; V.z = 1; }
+  if (v) primeira();
   acorda(3); await pausa(60); canvas.style.opacity = 1; canvas.focus({ preventScroll: true });
 }
 const ROTULO = canvas.getAttribute('aria-label');
@@ -519,7 +522,7 @@ function solta(e) {
 }
 canvas.addEventListener('pointerup', solta); canvas.addEventListener('pointercancel', solta);
 addEventListener('wheel', e => {               // na janela toda: os botões não travam a rolagem
-  if ($('presenca').open) return;
+  if (document.querySelector('dialog[open]')) return;
   e.preventDefault(); const n = ndc(e);
   if (V.on) { V.vx = V.vy = 0; const u = e.deltaMode ? 30 : 1; return e.ctrlKey || e.metaKey ? zoomTela(n.x, n.y, Math.exp(-e.deltaY * u * 0.01)) : rola(e.deltaX * u, e.deltaY * u); }
   zoomEm(n.x, n.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022)));
@@ -538,7 +541,7 @@ canvas.addEventListener('keydown', e => {
   else return;
   e.preventDefault(); acorda(3);
 });
-addEventListener('keydown', e => { if (e.key === 'Escape' && V.on && !$('presenca').open) telaCheia(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && V.on && !document.querySelector('dialog[open]')) telaCheia(false); });
 // inclinação do aparelho: a luz corre pelo ouro e pelo brilho das fotos conforme a mão
 let inclinado = false, b0 = null, g0 = null;
 function inclinacao(e) {
@@ -584,7 +587,18 @@ async function copia(t) {
   }
 }
 $('endereco').hidden = !ENDERECO;
-$('endereco').onclick = async () => avisa(await copia(ENDERECO) ? 'Endereço copiado' : ENDERECO);
+if (ENDERECO) {
+  const [nome] = ENDERECO.split(','), rua = ENDERECO.slice(nome.length + 2), [lat, lon] = PONTO.split(','), e = encodeURIComponent;
+  $('lnome').textContent = nome; $('lrua').textContent = rua;
+  $('gmaps').href = `https://www.google.com/maps/search/?api=1&query=${e(ENDERECO)}`;
+  $('waze').href = `https://waze.com/ul?ll=${lat},${lon}&navigate=yes`;
+  $('apple').href = `https://maps.apple.com/?ll=${lat},${lon}&q=${e(nome)}`;
+  $('uber').href = `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${lat}&dropoff[longitude]=${lon}&dropoff[nickname]=${e(nome)}&dropoff[formatted_address]=${e(rua)}`;
+}
+$('endereco').onclick = () => $('lugar').showModal();
+$('lfecha').onclick = () => $('lugar').close();
+$('lugar').addEventListener('click', e => { if (e.target === $('lugar') || e.target.closest('a')) $('lugar').close(); });
+$('copiar').onclick = async () => { const ok = await copia(ENDERECO); $('lugar').close(); avisa(ok ? 'Endereço copiado' : ENDERECO); };
 const ficha = $('ficha');
 $('confirmar').onclick = () => { $('pronto').hidden = true; $('presenca').showModal(); };
 $('cancelar').onclick = () => $('presenca').close();
@@ -620,7 +634,7 @@ ficha.addEventListener('submit', e => {
 });
 
 function mede() {
-  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (V.on) prende(); acorda();
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (V.on) { if (V.mexeu) prende(); else primeira(); } acorda();
 }
 addEventListener('resize', mede);
 
@@ -658,7 +672,7 @@ function passo(dt) {
   // tela cheia: rolagem com inércia
   if (V.on) {
     if (!dedos.size && Math.abs(V.vx) + Math.abs(V.vy) > 8) { const [w, h] = meiaTela(V.zA); V.xA += V.vx * dt * 2 * w / innerWidth; V.yA -= V.vy * dt * 2 * h / innerHeight; const y = V.yA; prende(); if (y !== V.yA) V.vy = 0; const f = Math.exp(-dt * 2.6); V.vx *= f; V.vy *= f; acorda(0.4); }
-    const k = Math.min(1, dt * (dedos.size ? 40 : 14)); V.x += (V.xA - V.x) * k; V.y += (V.yA - V.y) * k; V.z += (V.zA - V.z) * k;
+    const k = Math.min(1, dt * (dedos.size ? 40 : 14)); V.x += (V.xA - V.x) * k; V.y += (V.yA - V.y) * k; V.z += (V.zA - V.z) * k; [V.x, V.y] = seguraTela(V.x, V.y, V.z);
   }
 
   // pingente: pêndulo no plano do papel, puxado pela gravidade e pelo movimento da mão

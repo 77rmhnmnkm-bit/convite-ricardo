@@ -73,6 +73,14 @@ textarea{resize:none;min-height:76px;display:block}
 .acoes{display:flex;gap:8px}
 .acoes [type=submit]{flex:1}
 #juntos:not([hidden]){display:grid;gap:14px}
+.lista{display:grid;border-radius:20px;overflow:hidden;background:rgba(255,255,255,.62)}
+.lista>*{display:flex;align-items:center;gap:14px;min-height:54px;padding:0 18px;border:0;border-radius:0;color:var(--tinta);font:inherit;font-weight:500;text-decoration:none;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lista>*+*{box-shadow:inset 0 1px rgba(70,30,34,.13)}
+.lista>:active{background-color:rgba(70,30,34,.10)}
+@media(hover:hover){.lista>:hover{background-color:rgba(70,30,34,.06)}}
+.lista>:focus-visible{outline:2px solid var(--vinho);outline-offset:-3px;border-radius:16px}
+.lista svg{flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#lfecha{display:block;width:100%;margin-top:14px}
 #pronto{margin:0}
 #pronto a{color:inherit}
 #espera{position:fixed;inset:0;display:grid;place-content:center;transition:opacity .7s;pointer-events:none}
@@ -105,8 +113,19 @@ textarea{resize:none;min-height:76px;display:block}
 <div class="barra">
   <p id="dica" class="vidro">Toque para abrir, arraste para girar.</p>
   <div class="vidro grupo"><button id="abrir">Abrir envelope</button><button id="virar">Virar</button><button id="guardar" hidden>Guardar</button></div>
-  <div id="info" hidden><button id="confirmar" class="vidro tinto">Confirmar presença</button><button id="endereco" class="vidro">Copiar endereço</button></div>
+  <div id="info" hidden><button id="confirmar" class="vidro tinto">Confirmar presença</button><button id="endereco" class="vidro">Endereço</button></div>
 </div>
+<dialog id="lugar" class="vidro" aria-labelledby="lnome">
+  <h2 id="lnome"></h2><p id="lrua"></p>
+  <div class="lista">
+    <a id="gmaps" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Google Maps</a>
+    <a id="waze" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.500 3.500L3.500 10.800l7.200 2.500 2.500 7.200z"/></svg>Waze</a>
+    <a id="apple" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.500 6.500v13.500L9 17.500l6 2.500 5.500-2.500V4L15 6.500zM9 4v13.500M15 6.500V20"/></svg>Apple Mapas</a>
+    <a id="uber" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l1.800-4.700A2 2 0 0 1 8.700 5h6.600a2 2 0 0 1 1.900 1.300L19 11M4.500 11h15A1.500 1.500 0 0 1 21 12.500V17H3v-4.500A1.500 1.500 0 0 1 4.500 11zM5 17v2M19 17v2M7 14h.01M17 14h.01"/></svg>Uber</a>
+    <button type="button" id="copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.500" y="8.500" width="12" height="12" rx="2.500"/><path d="M15.500 5.500v0a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Copiar endereço</button>
+  </div>
+  <button type="button" id="lfecha" class="vidro">Fechar</button>
+</dialog>
 <dialog id="presenca" class="vidro" aria-labelledby="ptitulo">
   <h2 id="ptitulo">Confirmar presença</h2>
   <p>Colação de grau em 17 de março de 2027, às 19h. A resposta vai só para o Ricardo, pelo WhatsApp.</p>
@@ -124,7 +143,7 @@ textarea{resize:none;min-height:76px;display:block}
 </dialog>
 <article id="texto">
   <h1>Convite de formatura de Ricardo Augusto</h1>
-  <p>Os formandos do curso de Odontologia da UNDB, turma 2026.2, sentem-se honrados em convidá-los para a solenidade de sua formatura.</p>
+  <p>Os formandos do curso de Odontologia da UNDB, Turma V Manhã – Profª. Drª. Paula Portella Dresch – 2026, sentem-se honrados em convidá-los para a solenidade de sua formatura.</p>
   <p>Colação de grau: 17 de março de 2027, às 19h.</p>
   <p>Na clínica, aprendi que o cuidado começa antes de qualquer procedimento. Começa quando a gente puxa uma cadeira, escuta com atenção e dá ao outro tempo para dizer o que o trouxe até ali.</p>
   <p>Hoje, em meio a tantos sorrisos, procuro os mesmos rostos que encontrei nos dias em que ainda não havia nada a celebrar. Aos meus amigos e ao meu amor, que fizeram da presença uma forma de cuidado, esta conquista também pertence a vocês.</p>
