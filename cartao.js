@@ -590,8 +590,8 @@ function inclinacao(e) {
   const a = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180, dif = (x, y) => ((x - y + 540) % 360) - 180;
   if (Math.abs(e.beta) > 80 && b0 !== null) { g0 = e.gamma; }               // aparelho em pé: gama salta, então recomeça dali
   b0 ??= e.beta; g0 ??= e.gamma; const b = dif(e.beta, b0), g = dif(e.gamma, g0);
-  b0 += b * 0.004; g0 += g * 0.004;                                        // volta devagar ao centro na posição em que a pessoa segura
-  inclinado = true; lxA = clamp((g * Math.cos(a) + b * Math.sin(a)) / 22, -1.6, 1.6); lyA = clamp((b * Math.cos(a) - g * Math.sin(a)) / 22, -1.6, 1.6); acorda(0.5);
+  b0 += b * 0.002; g0 += g * 0.002;                                        // volta devagar ao centro na posição em que a pessoa segura
+  inclinado = true; lxA = clamp((g * Math.cos(a) + b * Math.sin(a)) / 11, -1.9, 1.9); lyA = clamp((b * Math.cos(a) - g * Math.sin(a)) / 11, -1.9, 1.9); acorda(0.5);
 }
 addEventListener('deviceorientation', inclinacao);
 addEventListener('click', async () => {      // o iPhone (e a página do Claude) pedem licença no primeiro toque
@@ -700,10 +700,11 @@ function passo(dt) {
   vA = mola(aberto, vA, fora > 0.86 ? alvoA : 0, kA, cA); aberto += vA * dt;
   if (aberto < 0) { aberto = 0; vA = Math.max(0, vA); } if (aberto > 1) { aberto = 1; vA = Math.min(0, vA); }
   flex += (clamp(-vA * 1.5, -2.2, 2.2) * Math.sin(Math.PI * aberto) - flex) * Math.min(1, dt * 9);
-  const s = Math.min(1, dt * 8);
+  const s = Math.min(1, dt * (inclinado ? 12 : 8));
   lx += (lxA - lx) * s; ly += (lyA - ly) * s; zoom += (zAlvo - zoom) * s * 1.3; px += (pxA - px) * s * 1.3; py += (pyA - py) * s * 1.3;
 
-  cartao.rotation.set(inc + ly * -0.05, giro + lx * 0.07, 0, 'XYZ');
+  const mao = inclinado ? 4.2 - 1.8 * clamp(aberto, 0, 1) : 1;           // com o celular na mão, envelope e cartão viram junto; aberto, menos, para dar para ler
+  cartao.rotation.set(inc + ly * -0.05 * mao, giro + lx * 0.07 * mao, 0, 'XYZ');
   livro.position.y = A / 2 * (1 - aberto);
   // envelope: a aba abre, o cartão sobe, vem para a frente e o envelope recua
   if (alvoF || aberto < 0.02) fora += clamp(alvoF - fora, -dt / 3, dt / 3.4);
@@ -775,8 +776,8 @@ function desenha() {
 
   sol.position.set(-16 + lx * 20, 24 + ly * 12, 36); 
   const luz = Math.round(-45 + lx * 75 + ly * 25); if (luz !== luzAnt) document.documentElement.style.setProperty('--luz', (luzAnt = luz) + 'deg');
-  const refl = inclinado ? 1.7 : 1; cena.environmentRotation.set(ly * 0.3 * refl, -lx * 0.55 * refl, 0);
-  fundo.uniforms.t.value = calmo ? 0 : performance.now() / 1000; fundo.uniforms.rato.value.set(lx, ly); fundo.uniforms.zoom.value = 1.07 + (zoom - 1) * 0.12;
+  const refl = inclinado ? 2.2 : 1; cena.environmentRotation.set(ly * 0.3 * refl, -lx * 0.55 * refl, 0);
+  fundo.uniforms.t.value = calmo ? 0 : performance.now() / 1000; fundo.uniforms.rato.value.set(clamp(lx, -1.6, 1.6), clamp(ly, -1.6, 1.6)); fundo.uniforms.zoom.value = 1.07 + (zoom - 1) * 0.12;
   const af = T.campo.image.width / T.campo.image.height; fundo.uniforms.esc.value.set(Math.min(1, camera.aspect / af), Math.min(1, af / camera.aspect)); fundo.uniforms.foco.value = 0.5 - 0.2 * clamp((1.2 - camera.aspect) / 0.6, 0, 1);
   renderer.render(cenaFundo, camFundo); renderer.clearDepth(); renderer.render(cena, camera);
 }
