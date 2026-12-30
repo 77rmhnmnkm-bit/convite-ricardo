@@ -52,37 +52,47 @@ body:not(.tela) #imprimir,#folhas{display:none}
 .barra:focus-within:has(:focus-visible),#tela:focus-visible,#imprimir:focus-visible{opacity:1!important}
 #aviso{position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-6px);width:max-content;max-width:calc(100vw - 32px);margin:0;padding:11px 20px;border-radius:24px;text-align:center;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,transform .25s,visibility .25s}
 #aviso.ver{opacity:1;visibility:visible;transform:translate(-50%,0)}
-dialog{position:fixed!important;width:min(430px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:26px 24px 22px;border:0;border-radius:32px!important;background:rgba(255,250,243,.84)!important;-webkit-backdrop-filter:blur(28px) saturate(1.6)!important;backdrop-filter:blur(28px) saturate(1.6)!important}
-dialog::before{position:absolute}
-dialog::backdrop{background:rgba(30,16,12,.34)}
+/* pop-ups: a mesma lente, maior. O filtro clareia o que está atrás sem apagar a cor, para o texto escuro ler bem até sobre o vinho */
+dialog.vidro{position:fixed;width:min(400px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:0;border:0;overflow:hidden;border-radius:38px;background:linear-gradient(160deg,rgba(255,255,255,.38),rgba(255,255,255,.24) 45%,rgba(255,255,255,.32));
+  -webkit-backdrop-filter:blur(14px) contrast(.5) brightness(1.32) saturate(1.5);backdrop-filter:blur(14px) contrast(.5) brightness(1.32) saturate(1.5);
+  box-shadow:0 24px 70px rgba(24,14,10,.34),0 2px 8px rgba(24,14,10,.14),inset 0 1px 2px rgba(255,255,255,.9),inset 0 -14px 24px -14px rgba(255,255,255,.7),inset 0 0 26px rgba(255,255,255,.22)}
+dialog.vidro::before{padding:1.6px;z-index:3}
+dialog::backdrop{background:rgba(30,16,12,.10)}
+dialog[open]{animation:surge .5s cubic-bezier(.25,1.45,.45,1)}
+@keyframes surge{from{transform:scale(.86) translateY(26px)}}
+.rola{max-height:calc(100dvh - 28px);overflow:auto;padding:26px 22px 22px;scrollbar-width:none}
+.rola::-webkit-scrollbar{display:none}
+.rola h2{padding-right:48px}
+.fecha{position:absolute;z-index:2;top:16px;right:16px;width:44px;min-height:44px;padding:0;display:grid;place-items:center;background:rgba(255,255,255,.34);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 3px 12px rgba(24,14,10,.12),inset 0 1px 2px rgba(255,255,255,.8)}
+.fecha svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round}
+body:has(dialog[open]) :is(.barra,#tela,#imprimir){opacity:0;pointer-events:none}
 dialog h2{margin:0 0 4px;font-size:24px;font-weight:650;line-height:1.2;letter-spacing:-.02em}
 dialog p{margin:0 0 18px;line-height:1.4}
 form{display:grid;gap:16px}
 label,legend{display:block;padding:0;margin:0 0 6px;font-weight:500}
 fieldset{border:0;margin:0;padding:0;min-width:0}
-input[type=text],select,textarea{width:100%;min-height:48px;padding:11px 15px;border:1px solid rgba(70,30,34,.34);border-radius:16px;background:rgba(255,255,255,.72);color:var(--tinta);font:inherit;font-weight:400}
-select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232a1013' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:20px}
+input[type=text],select,textarea{width:100%;min-height:48px;padding:11px 15px;border:0;border-radius:18px;background:rgba(255,255,255,.36);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),inset 0 1px 4px rgba(50,20,20,.20);color:var(--tinta);font:inherit;font-weight:400}
+select{-webkit-appearance:none;appearance:none;background-color:rgba(255,255,255,.36);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232a1013' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:20px}
 textarea{resize:none;min-height:76px;display:block}
 :is(input,select,textarea):focus-visible{outline:2px solid var(--vinho);outline-offset:1px}
-.vai{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:rgba(70,30,34,.13)}
+.vai{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4),inset 0 1px 4px rgba(50,20,20,.20)}
 .vai label{position:relative;margin:0}
 .vai input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .vai span{display:grid;place-items:center;min-height:42px;padding:4px 8px;border-radius:999px;text-align:center}
-.vai input:checked+span{background:#fff;box-shadow:0 2px 8px rgba(40,16,16,.18)}
+.vai input:checked+span{background:rgba(255,255,255,.62);box-shadow:0 3px 10px rgba(40,16,16,.16),inset 0 1px 2px #fff,inset 0 -5px 9px -5px rgba(255,255,255,.9)}
 .vai input:focus-visible+span{outline:2px solid var(--vinho);outline-offset:1px}
 .acoes{display:flex;gap:8px}
 .acoes [type=submit]{flex:1}
 #juntos:not([hidden]){display:grid;gap:14px}
-.lista{display:grid;border-radius:20px;overflow:hidden;background:rgba(255,255,255,.62)}
+.lista{display:grid;border-radius:22px;overflow:hidden;background:rgba(255,255,255,.24);box-shadow:inset 0 0 0 1px rgba(255,255,255,.42)}
 .lista>*{display:flex;align-items:center;gap:14px;min-height:54px;padding:0 18px;border:0;border-radius:0;color:var(--tinta);font:inherit;font-weight:500;text-decoration:none;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .lista>:disabled{opacity:.45;cursor:default}
 .lista>*+*{box-shadow:inset 0 1px rgba(70,30,34,.13)}
-.lista>:active{background-color:rgba(70,30,34,.10)}
-@media(hover:hover){.lista>:hover{background-color:rgba(70,30,34,.06)}}
+.lista>:active{background-color:rgba(255,255,255,.5)}
+@media(hover:hover){.lista>:hover{background-color:rgba(255,255,255,.3)}}
 .lista>:focus-visible{outline:2px solid var(--vinho);outline-offset:-3px;border-radius:16px}
 .lista svg{flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #pdicas{margin:16px 2px 0}
-#lfecha,#pfecha{display:block;width:100%;margin-top:14px}
 #pronto{margin:0}
 #pronto a{color:inherit}
 #espera{position:fixed;inset:0;z-index:20;display:grid;place-content:center;background:#fff;transition:opacity .8s}
@@ -95,8 +105,8 @@ textarea{resize:none;min-height:76px;display:block}
 .sem3d canvas,.sem3d .barra,.sem3d #espera{display:none}
 @media(max-width:400px){.barra button{font-size:15px;padding:0 17px}.grupo button{padding:0 14px}.acoes button{padding:0 16px}}
 @media(max-height:520px){.barra{flex-direction:row;justify-content:center;flex-wrap:wrap;padding-bottom:8px}}
-@media(prefers-reduced-transparency:reduce){.vidro{background:#fff8ee}.tinto{background:var(--vinho)}dialog{background:#fff8ee!important}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}#espera img{animation:pulsa 2.4s ease-in-out infinite}}
+@media(prefers-reduced-transparency:reduce){.vidro{background:#fff8ee}.tinto{background:var(--vinho)}dialog.vidro{background:#fff8ee}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}dialog[open]{animation:none}#espera img{animation:pulsa 2.4s ease-in-out infinite}}
 @page{size:A4 portrait;margin:0}
 @media print{html,body{position:static!important;height:auto!important;overflow:visible!important;background:#fff!important}
   body>*{display:none!important}body>#folhas{display:block!important}
@@ -122,7 +132,7 @@ textarea{resize:none;min-height:76px;display:block}
   <div class="vidro grupo"><button id="abrir">Abrir envelope</button><button id="virar">Virar</button><button id="guardar" hidden>Guardar</button></div>
   <div id="info" hidden><button id="confirmar" class="vidro tinto">Confirmar presença</button><button id="endereco" class="vidro">Endereço</button></div>
 </div>
-<dialog id="lugar" class="vidro" aria-labelledby="lnome">
+<dialog id="lugar" class="vidro" aria-labelledby="lnome"><div class="rola">
   <h2 id="lnome"></h2><p id="lrua"></p>
   <div class="lista">
     <a id="gmaps" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Google Maps</a>
@@ -131,18 +141,18 @@ textarea{resize:none;min-height:76px;display:block}
     <a id="uber" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l1.800-4.700A2 2 0 0 1 8.700 5h6.600a2 2 0 0 1 1.900 1.300L19 11M4.500 11h15A1.500 1.500 0 0 1 21 12.500V17H3v-4.500A1.500 1.500 0 0 1 4.500 11zM5 17v2M19 17v2M7 14h.01M17 14h.01"/></svg>Uber</a>
     <button type="button" id="copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.500" y="8.500" width="12" height="12" rx="2.500"/><path d="M15.500 5.500v0a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Copiar endereço</button>
   </div>
-  <button type="button" id="lfecha" class="vidro">Fechar</button>
+</div><button type="button" id="lfecha" class="vidro fecha" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
-<dialog id="papel" class="vidro" aria-labelledby="pptitulo">
+<dialog id="papel" class="vidro" aria-labelledby="pptitulo"><div class="rola">
   <h2 id="pptitulo">Imprimir convite</h2><p>Uma folha A4, frente e verso. Dobre ao meio e ela vira o cartão.</p>
   <div class="lista">
     <button type="button" id="pimprime"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v6.5H7zM17.5 11h.01"/></svg>Imprimir</button>
     <button type="button" id="psalva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.800L12 15.300l4.500-4.500M4 17v2.500a1.500 1.500 0 0 0 1.500 1.500h13a1.500 1.500 0 0 0 1.500-1.500V17"/></svg>Salvar PDF</button>
   </div>
   <p id="pdicas"><b>Na impressora, escolha:</b><br>A4, colorido, qualidade alta<br>Frente e verso, virando na borda curta<br>Escala 100% e sem margens<br>Papel fosco de 180 a 250 g</p>
-  <button type="button" id="pfecha" class="vidro">Fechar</button>
+</div><button type="button" id="pfecha" class="vidro fecha" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
-<dialog id="presenca" class="vidro" aria-labelledby="ptitulo">
+<dialog id="presenca" class="vidro" aria-labelledby="ptitulo"><div class="rola">
   <h2 id="ptitulo">Confirmar presença</h2>
   <p>Colação de grau em 17 de março de 2027, às 19h. A resposta vai só para o Ricardo, pelo WhatsApp.</p>
   <form id="ficha">
@@ -154,8 +164,9 @@ textarea{resize:none;min-height:76px;display:block}
     <div id="juntos" role="group" aria-label="Quem vai com você" hidden></div>
     <div><label for="recado">Recado para o Ricardo, se quiser</label><textarea id="recado" name="recado" maxlength="400"></textarea></div>
     <p id="pronto" role="status" hidden>Agora toque em enviar no WhatsApp. <a id="denovo" target="_blank" rel="noopener">Abrir o WhatsApp de novo</a></p>
-    <div class="acoes"><button type="submit" class="vidro tinto">Enviar pelo WhatsApp</button><button type="button" id="cancelar" class="vidro">Fechar</button></div>
+    <div class="acoes"><button type="submit" class="vidro tinto">Enviar pelo WhatsApp</button></div>
   </form>
+</div><button type="button" id="cancelar" class="vidro fecha" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
 <article id="texto">
   <h1>Convite de formatura de Ricardo Augusto de Azevedo da Silva</h1>

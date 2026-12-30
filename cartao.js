@@ -595,21 +595,21 @@ addEventListener('click', async () => {      // o iPhone (e a página do Claude)
 }, { once: true });
 
 /* ---------- botões de vidro: a borda curva desvia a imagem de trás, como uma lente ---------- */
-function lente(el) {                         // mapa de desvio do tamanho exato do botão
-  const w = el.offsetWidth, h = el.offsetHeight, id = 'lente-' + (el.id || 'grupo'); if (!w || el.dataset.lente === w + 'x' + h) return;
+function lente(el) {                         // mapa de desvio do tamanho exato do botão ou do pop-up
+  const folha = el.tagName === 'DIALOG', w = el.offsetWidth, h = el.offsetHeight, id = 'lente-' + (el.id || 'grupo'); if (!w || el.dataset.lente === w + 'x' + h) return;
   el.dataset.lente = w + 'x' + h;
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), r = Math.min(h / 2, 32), faixa = Math.min(r, 17);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), r = Math.min(h / 2, folha ? 38 : 32), faixa = folha ? 30 : Math.min(r, 17);
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) {
     const px = i + 0.5 - w / 2, py = j + 0.5 - h / 2, qx = Math.max(0, Math.abs(px) - w / 2 + r), qy = Math.max(0, Math.abs(py) - h / 2 + r), d = Math.hypot(qx, qy) || 1;
     const f = clamp(1 - (r - d) / faixa, 0, 1) ** 2.2;
     im.data[k] = 128 - 127 * f * Math.sign(px) * qx / d; im.data[k + 1] = 128 - 127 * f * Math.sign(py) * qy / d; im.data[k + 2] = 128; im.data[k + 3] = 255;
   }
   x.putImageData(im, 0, 0); document.getElementById(id)?.remove();
-  $('lentes').insertAdjacentHTML('beforeend', `<filter id="${id}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feImage href="${c.toDataURL()}" x="0" y="0" width="${w}" height="${h}" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="3.2" result="b"/><feDisplacementMap in="b" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter>`);
-  el.style.backdropFilter = `url(#${id}) saturate(1.7) brightness(1.06)`;
+  $('lentes').insertAdjacentHTML('beforeend', `<filter id="${id}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feImage href="${c.toDataURL()}" x="0" y="0" width="${w}" height="${h}" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="${folha ? 9 : 3.2}" result="b"/><feDisplacementMap in="b" in2="m" scale="${folha ? 110 : 46}" xChannelSelector="R" yChannelSelector="G"/></filter>`);
+  el.style.backdropFilter = `url(#${id}) ${folha ? 'contrast(.5) brightness(1.32) saturate(1.5)' : 'saturate(1.7) brightness(1.06)'}`;
 }
 if (navigator.userAgentData?.brands.some(b => /Chromium/.test(b.brand))) {   // só o Chrome e parentes refratam; os outros ficam com o vidro fosco
-  const ro = new ResizeObserver(es => es.forEach(e => lente(e.target))); document.querySelectorAll('.barra .vidro, #tela, #imprimir').forEach(e => ro.observe(e));
+  const ro = new ResizeObserver(es => es.forEach(e => lente(e.target))); document.querySelectorAll('.barra .vidro, #tela, #imprimir, dialog').forEach(e => ro.observe(e));
 }
 
 /* ---------- presença e endereço ---------- */
